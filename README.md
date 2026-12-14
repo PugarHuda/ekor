@@ -87,7 +87,7 @@ pnpm test
 pnpm start                        # local: SQLite file, jobs on a timer
 ```
 
-Production runs on Vercel (`pnpm deploy`) at https://ekor-api.vercel.app with a Turso (libSQL) database. Vercel has no timers, so `.github/workflows/cron.yml` calls `POST /cron` every 5 minutes to snapshot prices, sync entries and settle leagues.
+Production runs on Vercel (`pnpm deploy`) at https://ekor-api.vercel.app with a Turso (libSQL) database. A Vercel Schedule (`server/vercel.json`, private function `server/src/tick.ts`) snapshots prices, syncs entries and settles leagues every 15 minutes; `.github/workflows/cron.yml` calls `POST /cron` as a backup.
 
 The oracle keypair pays for sponsored transactions and signs settlements: fund it with devnet SOL. Create a league:
 

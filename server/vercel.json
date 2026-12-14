@@ -3,7 +3,32 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
-  "regions": ["hnd1"],
-  "functions": { "api/index.mjs": { "maxDuration": 60 } },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+  "regions": [
+    "hnd1"
+  ],
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 60
+    },
+    "api/tick.mjs": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "schedules": {
+    "tick": {
+      "schedule": "*/15 * * * *",
+      "function": "api/tick"
+    }
+  }
 }
