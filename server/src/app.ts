@@ -118,7 +118,9 @@ app.post('/admin/leagues', async (c) => {
   const mint = process.env.MINT ? address(process.env.MINT) : null
   if (!mint) return c.json({ error: 'MINT not set' }, 500)
   const now = Date.now()
-  const id = Math.max(0, ...(await q.leagues()).map((l) => l.id)) + 1
+  // Ids are per authority onchain: skip any whose PDA already exists (e.g. created from another database).
+  let id = Math.max(0, ...(await q.leagues()).map((l) => l.id)) + 1
+  while (await chain.accountExists(await chain.leaguePda(BigInt(id)))) id++
   const lockTs = now + b.lockInMin * 60_000
   const endTs = lockTs + b.durationMin * 60_000
   const league = await chain.createLeague({

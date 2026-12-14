@@ -49,6 +49,8 @@ async function send(ixs: Instruction[]) {
 export const leaguePda = async (id: bigint) =>
   (await getProgramDerivedAddress({ programAddress: EKOR_PROGRAM_ADDRESS, seeds: ['league', enc.encode(oracle.address), getU64Encoder().encode(id)] }))[0]
 
+export const accountExists = async (a: Address) => (await rpc.getAccountInfo(a, { encoding: 'base64' }).send()).value !== null
+
 export const ata = async (owner: Address, mint: Address) => (await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0]
 
 // Devnet stand-in for SKR: a 6-decimal mint the oracle controls, so demo pots can be funded.
