@@ -4,7 +4,8 @@
     "userInterfaceStyle": "dark",
     "orientation": "default",
     "web": {
-      "output": "static"
+      "output": "static",
+      "favicon": "./assets/favicon.png"
     },
     "name": "Ekor",
     "slug": "ekor",
@@ -16,7 +17,11 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B0F0C"
+      }
     },
     "plugins": [
       [
@@ -54,6 +59,8 @@
           ]
         }
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#0B0F0C"
   }
 }
