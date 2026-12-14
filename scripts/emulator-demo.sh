@@ -28,7 +28,7 @@ tap() { # tap <regex> [tries]
   done; echo "NOT FOUND: $1"; return 1
 }
 scroll_to() { for i in $(seq 1 12); do [ -n "$(find_xy "$1")" ] && return 0; adb shell input swipe 540 1700 540 700 300; sleep 1; done; return 1; }
-wallet_ok() { sleep 6; shot "wallet-$1"; tap '.*(authorize|approve|accept|sign|allow|connect|confirm|ok|yes).*' 10; }
+wallet_ok() { sleep 6; shot "wallet-$1"; tap 'AUTHORIZE|APPROVE|ALLOW|CONNECT|SIGN|OK' 10; }
 
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put global anr_show_background 0
