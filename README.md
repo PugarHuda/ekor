@@ -75,8 +75,10 @@ cd server
 cp .env.example .env              # add CG_PRO_KEY or CG_DEMO_KEY, ORACLE_KEYPAIR, ADMIN_TOKEN, MINT
 pnpm install --ignore-workspace
 pnpm test
-pnpm start
+pnpm start                        # local: SQLite file, jobs on a timer
 ```
+
+Production runs on Vercel (`pnpm deploy`) at https://ekor-api.vercel.app with a Turso (libSQL) database. Vercel has no timers, so `.github/workflows/cron.yml` calls `POST /cron` every 5 minutes to snapshot prices, sync entries and settle leagues.
 
 The oracle keypair pays for sponsored transactions and signs settlements: fund it with devnet SOL. Create a league:
 
