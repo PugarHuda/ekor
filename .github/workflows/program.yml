@@ -26,10 +26,10 @@ jobs:
             ~/.cargo/registry
             ~/.cache/solana
             anchor/target
-          key: sbf-4.5-${{ hashFiles('anchor/Cargo.lock') }}
+          key: sbf-4.3-${{ hashFiles('anchor/Cargo.lock') }}
       - name: Solana and Anchor CLI
         run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v4.5.0/install)"
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.0/install)"
           echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
           curl -sSfL -o /usr/local/bin/anchor https://github.com/solana-foundation/anchor/releases/download/v1.1.2/anchor-1.1.2-x86_64-unknown-linux-gnu
           chmod +x /usr/local/bin/anchor
@@ -37,7 +37,10 @@ jobs:
         run: cd anchor && cargo test -p ekor --lib
       - name: Build
         run: |
-          cd anchor && anchor build --ignore-keys -- --arch ${{ inputs.arch || 'v3' }}
+          cd anchor
+          cargo build-sbf --version
+          anchor build --ignore-keys --no-idl -- --arch ${{ inputs.arch || 'v3' }} --tools-version v1.57
+          anchor idl build -o target/idl/ekor.json
           head -c 52 target/deploy/ekor.so | tail -c 4 | od -An -tx4
       - uses: actions/upload-artifact@v4
         with:
