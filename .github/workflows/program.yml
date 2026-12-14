@@ -39,7 +39,7 @@ jobs:
         run: |
           cd anchor
           cargo build-sbf --version
-          anchor build --ignore-keys --no-idl -- --arch ${{ inputs.arch || 'v3' }} --tools-version v1.57
+          anchor build --ignore-keys --no-idl -- --arch ${{ inputs.arch || 'v3' }}
           anchor idl build -o target/idl/ekor.json
           head -c 52 target/deploy/ekor.so | tail -c 4 | od -An -tx4
       - uses: actions/upload-artifact@v4
