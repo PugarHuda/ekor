@@ -5,7 +5,7 @@ OUT=out; mkdir -p $OUT
 PKG=fun.ekor.app
 n=0
 
-shot() { dump >/dev/null; n=$((n+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)-$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$(printf %02d $n)-$1.xml" >/dev/null 2>&1; }
+shot() { dump >/dev/null; n=$((n+1)); echo "$(( $(date +%s) - ${T0:-$(date +%s)} )) $1" >> "$OUT/marks.txt"; adb exec-out screencap -p > "$OUT/$(printf %02d $n)-$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$(printf %02d $n)-$1.xml" >/dev/null 2>&1; }
 # A slow CI emulator pops "isn't responding" dialogs over the app: answer "Wait" and dump again.
 dump() {
   for i in 1 2 3; do
@@ -32,10 +32,12 @@ wallet_ok() { sleep 6; shot "wallet-$1"; tap 'AUTHORIZE|APPROVE|ALLOW|CONNECT|SI
 
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put global anr_show_background 0
+adb shell settings put system show_touches 1  # taps visible in the recording
 sleep 30  # let the launcher settle after boot
 adb install -r fakewallet.apk; adb install -r ekor.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & REC=$!
+T0=$(date +%s)  # marks.txt: seconds into demo.mp4 for each screenshot
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
 tap 'Connect wallet' && wallet_ok connect; sleep 5; shot connected
