@@ -9,6 +9,11 @@ on:
         description: Deploy to devnet
         type: boolean
         default: false
+      arch:
+        description: sBPF version (cargo build-sbf --arch)
+        type: choice
+        options: [v3, v2, v1, v0]
+        default: v3
 
 jobs:
   build:
@@ -31,7 +36,9 @@ jobs:
       - name: Unit tests
         run: cd anchor && cargo test -p ekor --lib
       - name: Build
-        run: cd anchor && anchor build
+        run: |
+          cd anchor && anchor build --ignore-keys
+          cargo build-sbf --manifest-path programs/ekor/Cargo.toml --sbf-out-dir target/deploy --arch ${{ inputs.arch || 'v3' }}
       - uses: actions/upload-artifact@v4
         with:
           name: ekor-program
@@ -47,5 +54,8 @@ jobs:
           echo "$PROGRAM_KEYPAIR" > /tmp/program.json
           echo "$DEPLOYER_KEYPAIR" > /tmp/deployer.json
           solana program deploy anchor/target/deploy/ekor.so --program-id /tmp/program.json \
-            --keypair /tmp/deployer.json --url devnet --with-compute-unit-price 10000
+            --keypair /tmp/deployer.json --url devnet --with-compute-unit-price 10000 > /tmp/deploy.log 2>&1 \
+            || { grep -v -A1 "seed phrase" /tmp/deploy.log | grep -iv "^[a-z]\+\( [a-z]\+\)\{11\}$"; \
+                 solana program close --buffers --keypair /tmp/deployer.json --url devnet; exit 1; }
+          cat /tmp/deploy.log
           rm /tmp/program.json /tmp/deployer.json
