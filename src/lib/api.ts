@@ -41,5 +41,10 @@ export const api = {
 
 export const usd = (n: number) =>
   n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(2)}`
-export const skr = (raw: string | bigint) => (Number(raw) / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+export const skr = (raw: string | bigint) => (Number(raw) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })
 export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
+
+export function countdown(ts: number) {
+  const m = Math.max(0, Math.round((ts - Date.now()) / 60_000))
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
+}

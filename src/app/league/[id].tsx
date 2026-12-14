@@ -5,12 +5,16 @@ import { Pressable, RefreshControl, ScrollView, Share, Text, View } from 'react-
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { api, short, skr, type Row } from '../../lib/api'
+import { api, countdown, short, skr, type Row } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
-import { Draft } from '../../components/draft'
+import { DraftBar, DraftList, useDraft } from '../../components/draft'
 import { Attribution, Btn, Err } from '../../components/ui'
 
-function BoardRow({ r, rank, me }: { r: Row; rank: number; me: boolean }) {
+const SPLIT = [60, 30, 10]
+
+const MEDAL = ['text-[#F5C451]', 'text-[#C9D1CB]', 'text-[#D08B5B]']
+
+function BoardRow({ r, rank, me, prize }: { r: Row; rank: number; me: boolean; prize: string | null }) {
   const [open, setOpen] = useState(me)
   return (
     <Pressable
@@ -18,9 +22,12 @@ function BoardRow({ r, rank, me }: { r: Row; rank: number; me: boolean }) {
       className={`rounded-2xl p-4 mb-2 border ${me ? 'bg-[#1A2614] border-[#B6F36B]' : 'bg-[#141A16] border-[#222B25]'}`}
     >
       <View className="flex-row items-center">
-        <Text className="w-10 text-lg font-black text-[#8A968D]">{rank}</Text>
+        <Text className={`w-10 text-lg font-black ${MEDAL[rank - 1] ?? 'text-[#8A968D]'}`}>{rank}</Text>
         <Text className="flex-1 text-base font-semibold text-[#F2F5F0]">{me ? 'You' : short(r.player)}</Text>
-        <Text className={`text-lg font-black ${r.score >= 0 ? 'text-[#F2F5F0]' : 'text-[#FF6B6B]'}`}>{r.score.toFixed(1)}</Text>
+        <View className="items-end">
+          <Text className={`text-lg font-black ${r.score >= 0 ? 'text-[#F2F5F0]' : 'text-[#FF6B6B]'}`}>{r.score.toFixed(1)}</Text>
+          {prize ? <Text className="text-[11px] font-semibold text-[#B6F36B]">{prize} SKR</Text> : null}
+        </View>
       </View>
       {r.invalid ? <Text className="text-xs text-[#FF6B6B] mt-1">Invalid team: {r.invalid}</Text> : null}
       {open && r.tokens.length ? (
@@ -64,10 +71,14 @@ export default function LeagueScreen() {
 
   const l = league.data
   const reload = () => Promise.all([league.refetch(), board.refetch()])
+  const draft = useDraft(l, reload)
+  const drafting = !!l && status === 'open' && mine < 0
+  const prize = (i: number) => (l && i < SPLIT.length && status !== 'open' ? skr(String((BigInt(l.pot) * BigInt(SPLIT[i])) / 100n)) : null)
   return (
+    <View className="flex-1 bg-[#0B0F0C]">
     <ScrollView
-      className="flex-1 bg-[#0B0F0C]"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
+      className="flex-1"
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: drafting ? 16 : insets.bottom + 16, paddingHorizontal: 20 }}
       refreshControl={<RefreshControl refreshing={board.isRefetching} onRefresh={() => void reload()} tintColor="#B6F36B" />}
     >
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} className="mb-4" accessibilityRole="button">
@@ -81,6 +92,9 @@ export default function LeagueScreen() {
       ) : (
         <>
           <Text className="text-3xl font-black text-[#F2F5F0]">{l.name}</Text>
+          <Text className="text-sm text-[#8A968D] mt-1">
+            {status === 'open' ? `Draft closes in ${countdown(l.lockTs)}` : status === 'live' ? `Ends in ${countdown(l.endTs)}` : status === 'ended' ? 'Settling results…' : 'Settled'}
+          </Text>
           <View className="flex-row gap-6 mt-3 mb-5">
             <View>
               <Text className="text-xs text-[#8A968D]">Pot</Text>
@@ -111,7 +125,7 @@ export default function LeagueScreen() {
           ) : null}
 
           {status === 'open' && mine < 0 ? (
-            <Draft league={l} onEntered={reload} />
+            <DraftList d={draft} />
           ) : (
             <>
               {status === 'open' ? (
@@ -134,7 +148,18 @@ export default function LeagueScreen() {
                 </View>
               ) : null}
               <Text className="text-lg font-bold text-[#F2F5F0] mb-3">{status === 'open' ? 'Players' : 'Standings'}</Text>
-              {rows.map((r, i) => <BoardRow key={r.entry} r={r} rank={i + 1} me={i === mine} />)}
+              {rows.map((r, i) => (
+                <View key={r.entry}>
+                  <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} />
+                  {i === SPLIT.length - 1 && rows.length > SPLIT.length ? (
+                    <View className="flex-row items-center gap-2 my-2">
+                      <View className="flex-1 h-px bg-[#B6F36B]/40" />
+                      <Text className="text-[10px] font-bold tracking-widest text-[#B6F36B]">PRIZE LINE</Text>
+                      <View className="flex-1 h-px bg-[#B6F36B]/40" />
+                    </View>
+                  ) : null}
+                </View>
+              ))}
               {!rows.length ? <Text className="text-[#8A968D]">No players yet.</Text> : null}
               <Err e={board.error} />
             </>
@@ -143,5 +168,11 @@ export default function LeagueScreen() {
       )}
       <Attribution />
     </ScrollView>
+    {drafting ? (
+      <View style={{ paddingBottom: insets.bottom + 8 }} className="bg-[#0E130F]">
+        <DraftBar d={draft} />
+      </View>
+    ) : null}
+    </View>
   )
 }

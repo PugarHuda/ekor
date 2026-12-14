@@ -3,7 +3,7 @@ import { router } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { api, short, skr, type League } from '../lib/api'
+import { api, countdown, short, skr, type League } from '../lib/api'
 import { Attribution, Btn, Err } from '../components/ui'
 
 const STATUS: Record<League['status'], { label: string; cls: string }> = {
@@ -13,10 +13,6 @@ const STATUS: Record<League['status'], { label: string; cls: string }> = {
   settled: { label: 'Settled', cls: 'text-[#8A968D]' },
 }
 
-function countdown(ts: number) {
-  const m = Math.max(0, Math.round((ts - Date.now()) / 60_000))
-  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
-}
 
 function LeagueRow({ l }: { l: League }) {
   const s = STATUS[l.status]

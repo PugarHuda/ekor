@@ -41,10 +41,10 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep
 tap 'Connect wallet' && wallet_ok connect; sleep 5; shot connected
 tap 'Weekly League.*' ; sleep 6; shot league
 tap 'Check token safety' && sleep 6 && shot token-card
-tap 'Hide details'; sleep 1; tap 'Fresh' ; sleep 2; tap 'Liquidity.*'; sleep 1
+tap 'Hide details'; sleep 1; tap 'Fresh' ; sleep 2; tap 'LIQ .*'; sleep 1
 tap 'Mid' ; sleep 2; sleep 1
 for i in 1 2 3 4; do
-  xy=$(dump | tr '>' '\n' | grep -E 'text="Liquidity' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  xy=$(dump | tr '>' '\n' | grep -E 'text="LIQ ' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
   [ -n "$xy" ] && adb shell input tap $xy && sleep 1
 done
 adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
