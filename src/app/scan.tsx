@@ -12,8 +12,8 @@ export default function Scan() {
   if (!perm?.granted)
     return (
       <View className="flex-1 bg-[#0B0F0C] justify-center px-8">
-        <Text className="text-[#F2F5F0] text-lg mb-6">Ekor perlu kamera untuk memindai QR undangan liga dari temanmu.</Text>
-        <Btn label="Izinkan kamera" onPress={ask} />
+        <Text className="text-[#F2F5F0] text-lg mb-6">Ekor needs the camera to scan a league invite QR from a friend.</Text>
+        <Btn label="Allow camera" onPress={ask} />
       </View>
     )
 
@@ -29,7 +29,7 @@ export default function Scan() {
           router.replace(`/league/${id}`)
         }}
       />
-      <Text className="absolute bottom-16 self-center text-white text-base bg-black/60 px-4 py-2 rounded-full">Arahkan ke QR undangan Ekor</Text>
+      <Text className="absolute bottom-16 self-center text-white text-base bg-black/60 px-4 py-2 rounded-full">Point at an Ekor invite QR</Text>
     </View>
   )
 }

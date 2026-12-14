@@ -19,17 +19,17 @@ function BoardRow({ r, rank, me }: { r: Row; rank: number; me: boolean }) {
     >
       <View className="flex-row items-center">
         <Text className="w-10 text-lg font-black text-[#8A968D]">{rank}</Text>
-        <Text className="flex-1 text-base font-semibold text-[#F2F5F0]">{me ? 'Kamu' : short(r.player)}</Text>
+        <Text className="flex-1 text-base font-semibold text-[#F2F5F0]">{me ? 'You' : short(r.player)}</Text>
         <Text className={`text-lg font-black ${r.score >= 0 ? 'text-[#F2F5F0]' : 'text-[#FF6B6B]'}`}>{r.score.toFixed(1)}</Text>
       </View>
-      {r.invalid ? <Text className="text-xs text-[#FF6B6B] mt-1">Tim tidak sah: {r.invalid}</Text> : null}
+      {r.invalid ? <Text className="text-xs text-[#FF6B6B] mt-1">Invalid team: {r.invalid}</Text> : null}
       {open && r.tokens.length ? (
         <View className="mt-3 gap-1">
           {r.tokens.map((t, i) => (
             <View key={t.token} className="flex-row justify-between">
               <Text className="text-sm text-[#8A968D]">
                 {t.symbol}
-                {i === r.captain ? ' (K)' : ''}
+                {i === r.captain ? ' (C)' : ''}
               </Text>
               <Text className={`text-sm font-semibold ${t.total >= 0 ? 'text-[#B6F36B]' : 'text-[#FF6B6B]'}`}>{t.total.toFixed(1)}</Text>
             </View>
@@ -71,11 +71,11 @@ export default function LeagueScreen() {
       refreshControl={<RefreshControl refreshing={board.isRefetching} onRefresh={() => void reload()} tintColor="#B6F36B" />}
     >
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} className="mb-4" accessibilityRole="button">
-        <Text className="text-[#8A968D]">← Liga</Text>
+        <Text className="text-[#8A968D]">← Leagues</Text>
       </Pressable>
       {!l ? (
         <>
-          <Text className="text-[#8A968D]">Memuat…</Text>
+          <Text className="text-[#8A968D]">Loading…</Text>
           <Err e={league.error} />
         </>
       ) : (
@@ -87,21 +87,21 @@ export default function LeagueScreen() {
               <Text className="text-lg font-bold text-[#B6F36B]">{skr(l.pot)} SKR</Text>
             </View>
             <View>
-              <Text className="text-xs text-[#8A968D]">Pemain</Text>
+              <Text className="text-xs text-[#8A968D]">Players</Text>
               <Text className="text-lg font-bold text-[#F2F5F0]">{rows.length}</Text>
             </View>
             <View>
-              <Text className="text-xs text-[#8A968D]">Hadiah</Text>
+              <Text className="text-xs text-[#8A968D]">Payouts</Text>
               <Text className="text-lg font-bold text-[#F2F5F0]">60/30/10</Text>
             </View>
           </View>
 
           <View className="flex-row gap-3 mb-6">
             <View className="flex-1">
-              <Btn kind="ghost" label={showQr ? 'Sembunyikan QR' : 'Undang via QR'} onPress={() => setShowQr(!showQr)} />
+              <Btn kind="ghost" label={showQr ? 'Hide QR' : 'Invite via QR'} onPress={() => setShowQr(!showQr)} />
             </View>
             <View className="flex-1">
-              <Btn kind="ghost" label="Bagikan" onPress={() => Share.share({ message: `Gabung liga Ekor "${l.name}": ekor://league/${l.id}` })} />
+              <Btn kind="ghost" label="Share" onPress={() => Share.share({ message: `Join my Ekor league "${l.name}": ekor://league/${l.id}` })} />
             </View>
           </View>
           {showQr ? (
@@ -115,27 +115,27 @@ export default function LeagueScreen() {
           ) : (
             <>
               {status === 'open' ? (
-                <Text className="text-[#B6F36B] mb-4">Timmu terkunci. Skor mulai dihitung saat liga terkunci.</Text>
+                <Text className="text-[#B6F36B] mb-4">Your team is locked in. Scoring starts when the league locks.</Text>
               ) : null}
               {status === 'settled' && mine >= 0 ? (
                 <View className="bg-[#141A16] rounded-3xl p-5 mb-5 border border-[#B6F36B]">
-                  <Text className="text-sm text-[#8A968D]">Kamu finis</Text>
+                  <Text className="text-sm text-[#8A968D]">You finished</Text>
                   <Text className="text-4xl font-black text-[#F2F5F0]">#{mine + 1}</Text>
                   {myWin ? (
                     <>
-                      <Text className="text-lg text-[#B6F36B] font-bold mt-1 mb-4">{skr(myWin.amount)} SKR untukmu</Text>
-                      <Btn label={claim.isSuccess ? 'Hadiah sudah diklaim' : 'Klaim hadiah'} onPress={() => claim.mutate()} busy={claim.isPending} disabled={claim.isSuccess} />
-                      <Text className="text-xs text-[#59635B] mt-2">Dibayar langsung oleh program Ekor setelah masa sanggah. Bukti merkle diverifikasi onchain.</Text>
+                      <Text className="text-lg text-[#B6F36B] font-bold mt-1 mb-4">{skr(myWin.amount)} SKR for you</Text>
+                      <Btn label={claim.isSuccess ? 'Prize claimed' : 'Claim prize'} onPress={() => claim.mutate()} busy={claim.isPending} disabled={claim.isSuccess} />
+                      <Text className="text-xs text-[#59635B] mt-2">Paid by the Ekor program after the dispute window. Your merkle proof is checked onchain.</Text>
                       <Err e={claim.error} />
                     </>
                   ) : (
-                    <Text className="text-sm text-[#8A968D] mt-1">Belum masuk 3 besar. Liga berikutnya!</Text>
+                    <Text className="text-sm text-[#8A968D] mt-1">Not in the top 3 this time. Next league!</Text>
                   )}
                 </View>
               ) : null}
-              <Text className="text-lg font-bold text-[#F2F5F0] mb-3">{status === 'open' ? 'Peserta' : 'Klasemen'}</Text>
+              <Text className="text-lg font-bold text-[#F2F5F0] mb-3">{status === 'open' ? 'Players' : 'Standings'}</Text>
               {rows.map((r, i) => <BoardRow key={r.entry} r={r} rank={i + 1} me={i === mine} />)}
-              {!rows.length ? <Text className="text-[#8A968D]">Belum ada peserta.</Text> : null}
+              {!rows.length ? <Text className="text-[#8A968D]">No players yet.</Text> : null}
               <Err e={board.error} />
             </>
           )}

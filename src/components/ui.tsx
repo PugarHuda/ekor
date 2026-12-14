@@ -22,8 +22,8 @@ export function Btn({ label, onPress, busy, disabled, kind = 'primary' }: { labe
 }
 
 const TIER: Record<Tier, { label: string; cls: string; mult: string }> = {
-  mapan: { label: 'Mapan', cls: 'bg-[#1E2A3A] text-[#8DB8FF]', mult: '×1' },
-  menengah: { label: 'Menengah', cls: 'bg-[#2E2A16] text-[#F5C451]', mult: '×1.2' },
+  mapan: { label: 'Established', cls: 'bg-[#1E2A3A] text-[#8DB8FF]', mult: '×1' },
+  menengah: { label: 'Mid', cls: 'bg-[#2E2A16] text-[#F5C451]', mult: '×1.2' },
   fresh: { label: 'Fresh', cls: 'bg-[#1F3316] text-[#B6F36B]', mult: '×1.5' },
 }
 export const TierTag = ({ tier }: { tier: Tier }) => (
@@ -41,7 +41,7 @@ export const Pct = ({ v, className = '' }: { v: number; className?: string }) =>
 
 export const Attribution = () => (
   <View className="items-center py-6">
-    <Text className="text-xs text-[#59635B]">Data harga, likuiditas & pool oleh CoinGecko</Text>
+    <Text className="text-xs text-[#59635B]">Price, liquidity & pool data by CoinGecko</Text>
   </View>
 )
 

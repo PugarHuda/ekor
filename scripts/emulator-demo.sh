@@ -38,20 +38,20 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & REC=$!
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
-tap 'Hubungkan dompet' && wallet_ok connect; sleep 5; shot connected
-tap 'Liga Mingguan.*' ; sleep 6; shot league
-tap 'Cek keamanan token' && sleep 6 && shot token-card
-tap 'Tutup detail'; sleep 1; tap 'Fresh' ; sleep 2; tap 'Likuiditas.*'; sleep 1
-tap 'Menengah' ; sleep 2; sleep 1
+tap 'Connect wallet' && wallet_ok connect; sleep 5; shot connected
+tap 'Weekly League.*' ; sleep 6; shot league
+tap 'Check token safety' && sleep 6 && shot token-card
+tap 'Hide details'; sleep 1; tap 'Fresh' ; sleep 2; tap 'Liquidity.*'; sleep 1
+tap 'Mid' ; sleep 2; sleep 1
 for i in 1 2 3 4; do
-  xy=$(dump | tr '>' '\n' | grep -E 'text="Likuiditas' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  xy=$(dump | tr '>' '\n' | grep -E 'text="Liquidity' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
   [ -n "$xy" ] && adb shell input tap $xy && sleep 1
 done
 adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
-scroll_to 'Kunci tim.*|Melebihi gaji.*|Pilih .* token.*|Butuh minimal.*|Maksimal.*'; shot draft-bottom
-tap 'Kunci tim.*' && wallet_ok sign; sleep 20; shot entered
+scroll_to 'Lock team.*|.*over the salary cap|Pick .* more|Pick at least.*|At most.*'; shot draft-bottom
+tap 'Lock team.*' && wallet_ok sign; sleep 20; shot entered
 adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
-adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Undang via QR' && sleep 3 && shot qr
+adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Invite via QR' && sleep 3 && shot qr
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3

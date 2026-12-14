@@ -26,7 +26,7 @@ export function useSponsoredTx() {
     for (let i = 0; i < 40; i++) {
       const { value } = await client.rpc.getSignatureStatuses([sig]).send()
       const s = value[0]
-      if (s?.err) throw new Error('Transaksi gagal di chain')
+      if (s?.err) throw new Error('Transaction failed onchain')
       if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return sig
       await new Promise((r) => setTimeout(r, 1500))
     }

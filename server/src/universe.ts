@@ -50,14 +50,14 @@ export function buildUniverse(rows: PoolRow[], now = Date.now(), size = 60): Car
 // the server re-checks because picks are just bytes onchain.
 export function checkLineup(picks: string[], captain: number, universe: Card[]): string | null {
   const byToken = new Map(universe.map((c) => [c.token, c]))
-  if (picks.length !== RULES.picks) return `pilih tepat ${RULES.picks} token`
-  if (new Set(picks).size !== picks.length) return 'token tidak boleh dobel'
-  if (!(captain >= 0 && captain < picks.length)) return 'kapten tidak valid'
+  if (picks.length !== RULES.picks) return `pick exactly ${RULES.picks} tokens`
+  if (new Set(picks).size !== picks.length) return 'duplicate token'
+  if (!(captain >= 0 && captain < picks.length)) return 'invalid captain'
   const cards = picks.map((p) => byToken.get(p))
-  if (cards.some((c) => !c)) return 'ada token di luar daftar draft'
+  if (cards.some((c) => !c)) return 'token not in the draft pool'
   const cs = cards as Card[]
-  if (cs.reduce((a, c) => a + c.cost, 0) > RULES.cap) return `melebihi salary cap ${RULES.cap}`
-  if (cs.filter((c) => c.tier === 'fresh').length < RULES.minFresh) return 'minimal 1 token fresh'
-  if (cs.filter((c) => c.tier === 'mapan').length > RULES.maxMapan) return 'maksimal 2 token mapan'
+  if (cs.reduce((a, c) => a + c.cost, 0) > RULES.cap) return `over the ${RULES.cap} salary cap`
+  if (cs.filter((c) => c.tier === 'fresh').length < RULES.minFresh) return 'at least 1 Fresh token'
+  if (cs.filter((c) => c.tier === 'mapan').length > RULES.maxMapan) return 'at most 2 Established tokens'
   return null
 }

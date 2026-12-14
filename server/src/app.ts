@@ -49,7 +49,7 @@ app.get('/token/:addr', async (c) => {
   // Only draft-pool tokens: the path goes to CoinGecko on our key, so no arbitrary input.
   const t = c.req.param('addr')
   const card = (await q.leagues()).flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t)
-  if (!card) return c.json({ error: 'token tidak ada di draft pool' }, 404)
+  if (!card) return c.json({ error: 'token is not in any draft pool' }, 404)
   const [info, chart] = await Promise.all([tokenCard(card.token), poolOhlcv(card.pool, 7)])
   return c.json({ ...info, chart })
 })
@@ -73,7 +73,7 @@ app.get('/sgt/:owner', async (c) => {
 app.post('/leagues/:id/enter-tx', async (c) => {
   const l = (await mustLeague(c.req.param('id')))
   const { player, picks, captain } = await c.req.json<{ player: string; picks: string[]; captain: number }>()
-  if ((await status(l)) !== 'open') return c.json({ error: 'liga sudah terkunci' }, 400)
+  if ((await status(l)) !== 'open') return c.json({ error: 'league is locked' }, 400)
   const invalid = checkLineup(picks, captain, JSON.parse(l.universe))
   if (invalid) return c.json({ error: invalid }, 400)
   // ponytail: no per-wallet sponsorship budget. The drain is capped by max_entries per league (rent ~0.002 SOL
@@ -85,12 +85,12 @@ app.post('/leagues/:id/claim-tx', async (c) => {
   const l = (await mustLeague(c.req.param('id')))
   const { entry, player } = await c.req.json<{ entry: string; player: string }>()
   const r = await q.result(l.id)
-  if (!r) return c.json({ error: 'belum ada hasil' }, 400)
+  if (!r) return c.json({ error: 'not settled yet' }, 400)
   const body = JSON.parse(r.body)
   const w = body.winners.find((x: any) => x.entry === entry)
-  if (!w) return c.json({ error: 'entry ini tidak menang' }, 400)
+  if (!w) return c.json({ error: 'this entry did not win' }, 400)
   const rebuilt = await results(l, BigInt(body.pot), l.end_ts)
-  if (Buffer.from(rebuilt.root).toString('hex') !== r.root) return c.json({ error: 'hasil tidak cocok dengan root onchain' }, 500)
+  if (Buffer.from(rebuilt.root).toString('hex') !== r.root) return c.json({ error: 'results do not match the onchain root' }, 500)
   const proof = rebuilt.proof(entry)
   return c.json({ tx: await chain.claimTx(address(l.address!), address(entry), address(player), BigInt(w.amount), proof), amount: w.amount })
 })
@@ -111,12 +111,13 @@ const bearer = (secret: string | undefined) => async (c: any, next: () => Promis
 app.use('/admin/*', bearer(process.env.ADMIN_TOKEN))
 // Serverless has no timers: GitHub Actions calls this every 5 minutes.
 app.post('/cron', bearer(process.env.CRON_SECRET), async (c) => c.json(await tick()))
-app.post('/admin/leagues', async (c) => {
-  const b = await c.req.json<{ name: string; lockInMin: number; durationMin: number; entryFee?: string; requireSgt?: boolean; maxEntries?: number; sponsorPot?: string }>()
+type NewLeague = { name: string; lockInMin: number; durationMin: number; entryFee?: string; requireSgt?: boolean; maxEntries?: number; sponsorPot?: string }
+
+export async function openLeague(b: NewLeague) {
   const universe = buildUniverse(await solanaPools())
-  if (universe.length < 15) return c.json({ error: `draft pool terlalu kecil (${universe.length})` }, 503)
+  if (universe.length < 15) throw new Error(`draft pool too small (${universe.length})`)
   const mint = process.env.MINT ? address(process.env.MINT) : null
-  if (!mint) return c.json({ error: 'MINT not set' }, 500)
+  if (!mint) throw new Error('MINT not set')
   const now = Date.now()
   // Ids are per authority onchain: skip any whose PDA already exists (e.g. created from another database).
   let id = Math.max(0, ...(await q.leagues()).map((l) => l.id)) + 1
@@ -130,8 +131,27 @@ app.post('/admin/leagues', async (c) => {
   await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now })
   if (b.sponsorPot) await chain.fundLeague(league, BigInt(b.sponsorPot))
   await snapshot()
-  return c.json(await view((await q.league(id))!))
+  return (await q.league(id))!
+}
+
+app.post('/admin/leagues', async (c) => {
+  try {
+    return c.json(await view(await openLeague(await c.req.json<NewLeague>())))
+  } catch (e: any) {
+    return c.json({ error: e.message }, 503)
+  }
 })
+
+// Keeps one league open for drafting: opens the next an hour before the current one locks.
+// ponytail: AUTO_LEAGUE_POT mints the pot from the demo mint (devnet); on mainnet a sponsor funds it.
+// Two ticks at the same instant could open two leagues; the 15-min schedule makes that unlikely.
+async function rollover() {
+  const pot = process.env.AUTO_LEAGUE_POT
+  if (!pot) return
+  const leagues = await q.leagues()
+  if (leagues.some((l) => l.lock_ts > Date.now() + 3_600_000)) return
+  await openLeague({ name: `Weekly League #${leagues.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot })
+}
 
 // --- jobs ---
 export async function snapshot() {
@@ -178,5 +198,6 @@ export async function tick() {
     for (const l of await q.leagues()) if ((await status(l)) !== 'settled') await syncEntries(l)
   })
   await step('settle', settleDue)
+  await step('rollover', rollover)
   return out
 }

@@ -36,7 +36,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Ekor memakai kamera untuk memindai QR undangan liga.",
+          "cameraPermission": "Ekor uses the camera to scan league invite QR codes.",
           "recordAudioAndroid": false
         }
       ],
@@ -47,8 +47,8 @@
           "widgets": [
             {
               "name": "Ekor",
-              "label": "Ekor: skor liga",
-              "description": "Peringkat dan skor tim Ekor-mu, langsung di layar utama.",
+              "label": "Ekor: league score",
+              "description": "Your Ekor team's rank and score, right on your home screen.",
               "minWidth": "250dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,

@@ -18,15 +18,15 @@ export async function refresh() {
     const up = s.rank < f.lastRank
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: up ? `Naik ke #${s.rank}!` : `Turun ke #${s.rank}`,
-        body: `${s.league}: ${s.score.toFixed(1)} poin. Pemimpin ${s.leader.toFixed(1)}.`,
+        title: up ? `Up to #${s.rank}!` : `Down to #${s.rank}`,
+        body: `${s.league}: ${s.score.toFixed(1)} pts. Leader ${s.leader.toFixed(1)}.`,
       },
       trigger: null,
     })
   }
   if (s.status === 'settled' && f.lastRank !== -1) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Liga selesai', body: `${s.league}: kamu finis #${s.rank}. Buka Ekor untuk klaim hadiah.` },
+      content: { title: 'League settled', body: `${s.league}: you finished #${s.rank}. Open Ekor to claim your prize.` },
       trigger: null,
     })
     return setFollowed({ ...f, lastRank: -1 })

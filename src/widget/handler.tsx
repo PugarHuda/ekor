@@ -12,7 +12,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
   return { league: l.name, status: b.status, rank: i + 1, of: b.rows.length, score: b.rows[i]?.score ?? 0, leader: b.rows[0]?.score ?? 0 }
 }
 
-const LABEL: Record<string, string> = { open: 'Draft dibuka', live: 'LIVE', ended: 'Menunggu hasil', settled: 'Selesai' }
+const LABEL: Record<string, string> = { open: 'Draft open', live: 'LIVE', ended: 'Settling', settled: 'Settled' }
 
 export function EkorWidget({ s }: { s: Snapshot }) {
   return (
@@ -26,15 +26,15 @@ export function EkorWidget({ s }: { s: Snapshot }) {
       </FlexWidget>
       {s && s.rank > 0 ? (
         <FlexWidget style={{ width: 'match_parent' }}>
-          <TextWidget text={`#${s.rank} dari ${s.of}`} style={{ fontSize: 30, color: '#F2F5F0', fontWeight: '800' }} />
+          <TextWidget text={`#${s.rank} of ${s.of}`} style={{ fontSize: 30, color: '#F2F5F0', fontWeight: '800' }} />
           <TextWidget
-            text={`${s.score.toFixed(1)} poin · pemimpin ${s.leader.toFixed(1)} · ${s.league}`}
+            text={`${s.score.toFixed(1)} pts · leader ${s.leader.toFixed(1)} · ${s.league}`}
             style={{ fontSize: 13, color: '#8A968D' }}
             maxLines={1}
           />
         </FlexWidget>
       ) : (
-        <TextWidget text="Belum ikut liga. Ketuk untuk draft 5 token." style={{ fontSize: 15, color: '#F2F5F0' }} />
+        <TextWidget text="Not in a league yet. Tap to draft 5 tokens." style={{ fontSize: 15, color: '#F2F5F0' }} />
       )}
       <TextWidget text="Data: CoinGecko" style={{ fontSize: 10, color: '#59635B' }} />
     </FlexWidget>
