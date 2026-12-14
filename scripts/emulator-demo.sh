@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Drives Ekor on an Android emulator with Solana Mobile's fakewallet: screenshots + screen recording in out/.
+set -u
+OUT=out; mkdir -p $OUT
+PKG=fun.ekor.app
+n=0
+
+shot() { n=$((n+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)-$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$(printf %02d $n)-$1.xml" >/dev/null 2>&1; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+# Center of the first node whose text or content-desc matches the regex (case-insensitive).
+find_xy() {
+  dump | tr '>' '\n' | grep -iE "(text|content-desc)=\"[^\"]*($1)[^\"]*\"" | head -1 \
+    | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' \
+    | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'
+}
+tap() { # tap <regex> [tries]
+  for i in $(seq 1 "${2:-15}"); do
+    xy=$(find_xy "$1"); if [ -n "$xy" ]; then adb shell input tap $xy; echo "tapped '$1' at $xy"; return 0; fi; sleep 2
+  done; echo "NOT FOUND: $1"; return 1
+}
+scroll_to() { for i in $(seq 1 12); do [ -n "$(find_xy "$1")" ] && return 0; adb shell input swipe 540 1700 540 700 300; sleep 1; done; return 1; }
+wallet_ok() { sleep 4; shot "wallet-$1"; tap 'authorize|approve|accept|^sign|sign transaction|allow|connect|confirm|ok$|yes' 10; }
+
+adb install -r fakewallet.apk; adb install -r ekor.apk
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
+adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & REC=$!
+
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
+tap 'Hubungkan dompet' && wallet_ok connect; sleep 5; shot connected
+tap 'Liga Mingguan' ; sleep 6; shot league
+tap 'Cek keamanan token' && sleep 6 && shot token-card
+tap '^Fresh$' ; sleep 1; tap 'Likuiditas'; sleep 1
+tap '^Menengah$' ; sleep 1
+for i in 1 2 3 4; do
+  xy=$(dump | tr '>' '\n' | grep -E 'text="Likuiditas' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  [ -n "$xy" ] && adb shell input tap $xy && sleep 1
+done
+adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
+scroll_to 'Kunci tim|Melebihi gaji|Pilih .* token|Butuh minimal|Maksimal'; shot draft-bottom
+tap 'Kunci tim' && wallet_ok sign; sleep 20; shot entered
+adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
+tap 'Undang via QR' && sleep 3 && shot qr
+adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
+
+adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
+adb pull /sdcard/demo.mp4 $OUT/demo.mp4
+adb logcat -d -s ReactNativeJS:V > $OUT/react-native.log
+ls -la $OUT
