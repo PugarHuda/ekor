@@ -9,19 +9,23 @@ const H = 3_600_000
 export const START_WINDOW = 2 * H // start price = median of the first 2h after lock
 export const END_WINDOW = 6 * H // final price = median of the last 6h
 
-const startObs = (token: string, l: LeagueRow) => median(q.snapsBetween(token, l.lock_ts, l.lock_ts + START_WINDOW))
-const endObs = (token: string, l: LeagueRow, now: number) =>
-  now >= l.end_ts ? median(q.snapsBetween(token, l.end_ts - END_WINDOW, l.end_ts)) : median(q.snapsBetween(token, now - H, now))
-
-export function board(l: LeagueRow, now = Date.now()) {
+export async function board(l: LeagueRow, now = Date.now()) {
   const universe: Card[] = JSON.parse(l.universe)
   const cards = new Map(universe.map((c) => [c.token, c]))
+  const entries = await q.entries(l.id)
+  const tokens = [...new Set(entries.flatMap((e) => JSON.parse(e.picks) as string[]))].filter((t) => cards.has(t))
+  const snaps = now < l.lock_ts ? [] : await q.snapsOf(tokens, l.lock_ts, Math.min(now, l.end_ts))
+  const between = (t: string, from: number, to: number) => median(snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to))
   const obs = new Map<string, { start: Obs; end: Obs }>()
   const get = (t: string) => {
-    if (!obs.has(t)) obs.set(t, { start: startObs(t, l), end: endObs(t, l, now) })
+    if (!obs.has(t))
+      obs.set(t, {
+        start: between(t, l.lock_ts, l.lock_ts + START_WINDOW),
+        end: now >= l.end_ts ? between(t, l.end_ts - END_WINDOW, l.end_ts) : between(t, now - H, now),
+      })
     return obs.get(t)!
   }
-  const rows = q.entries(l.id).map((e) => {
+  const rows = entries.map((e) => {
     const picks: string[] = JSON.parse(e.picks)
     const invalid = checkLineup(picks, e.captain, universe)
     if (invalid || now < l.lock_ts) return { entry: e.entry, player: e.player, picks, captain: e.captain, invalid, score: 0, tokens: [] as any[] }
@@ -35,8 +39,8 @@ export function board(l: LeagueRow, now = Date.now()) {
 const enc = getAddressEncoder()
 
 // Final results: everything needed to re-check the payout, hashed, plus the merkle tree the program verifies.
-export function results(l: LeagueRow, pot: bigint, now = Date.now()) {
-  const b = board(l, now)
+export async function results(l: LeagueRow, pot: bigint, now = Date.now()) {
+  const b = await board(l, now)
   const pay = payouts(b.rows.filter((r) => !r.invalid).map((r) => ({ entry: r.entry, score: r.score })), pot)
   const winners = [...pay].map(([entry, amount]) => ({ entry, amount }))
   const tree = build(winners.map((w) => leaf(new Uint8Array(enc.encode(w.entry as Address)), w.amount)))

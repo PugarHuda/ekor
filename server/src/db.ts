@@ -1,9 +1,9 @@
-import { DatabaseSync } from 'node:sqlite'
+import { createClient } from '@libsql/client'
 
-// ponytail: one SQLite file on the server's disk. Fine for one instance; move to Postgres if it scales out.
-export const db = new DatabaseSync(process.env.DB_PATH ?? 'ekor.db')
-db.exec(`
-PRAGMA journal_mode = WAL;
+// SQLite everywhere: a local file in development, Turso (libSQL) in production.
+const client = createClient({ url: process.env.TURSO_DATABASE_URL ?? `file:${process.env.DB_PATH ?? 'ekor.db'}`, authToken: process.env.TURSO_AUTH_TOKEN })
+
+const ready = client.executeMultiple(`
 CREATE TABLE IF NOT EXISTS leagues (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, address TEXT, entry_fee TEXT NOT NULL DEFAULT '0',
   lock_ts INTEGER NOT NULL, end_ts INTEGER NOT NULL, require_sgt INTEGER NOT NULL DEFAULT 0,
@@ -21,18 +21,38 @@ CREATE TABLE IF NOT EXISTS results (
 );
 `)
 
+async function all<T>(sql: string, args: (string | number | null)[] = []) {
+  await ready
+  return (await client.execute({ sql, args })).rows.map((r) => ({ ...r })) as T[]
+}
+const run = async (sql: string, args: (string | number | null)[]) => {
+  await ready
+  await client.execute({ sql, args })
+}
+
 export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number }
 export type EntryRow = { league_id: number; entry: string; player: string; picks: string; captain: number }
+export type ResultRow = { root: string; body: string; hash: string; tx: string | null }
+export type Snap = { token: string; ts: number; price: number; liq: number }
 
 export const q = {
-  leagues: () => db.prepare('SELECT * FROM leagues ORDER BY lock_ts DESC').all() as LeagueRow[],
-  league: (id: number) => db.prepare('SELECT * FROM leagues WHERE id = ?').get(id) as LeagueRow | undefined,
-  entries: (id: number) => db.prepare('SELECT * FROM entries WHERE league_id = ?').all(id) as EntryRow[],
+  leagues: () => all<LeagueRow>('SELECT * FROM leagues ORDER BY lock_ts DESC'),
+  league: async (id: number) => (await all<LeagueRow>('SELECT * FROM leagues WHERE id = ?', [id]))[0],
+  addLeague: (l: LeagueRow) =>
+    run('INSERT INTO leagues (id, name, address, entry_fee, lock_ts, end_ts, require_sgt, universe, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [l.id, l.name, l.address, l.entry_fee, l.lock_ts, l.end_ts, l.require_sgt, l.universe, l.created_at]),
+  entries: (id: number) => all<EntryRow>('SELECT * FROM entries WHERE league_id = ?', [id]),
   upsertEntry: (e: EntryRow) =>
-    db.prepare('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain) VALUES (?, ?, ?, ?, ?)').run(e.league_id, e.entry, e.player, e.picks, e.captain),
-  snap: (token: string, ts: number, price: number, liq: number) =>
-    db.prepare('INSERT OR IGNORE INTO snapshots (token, ts, price, liq) VALUES (?, ?, ?, ?)').run(token, ts, price, liq),
-  snapsBetween: (token: string, from: number, to: number) =>
-    db.prepare('SELECT price, liq FROM snapshots WHERE token = ? AND ts >= ? AND ts <= ? ORDER BY ts').all(token, from, to) as { price: number; liq: number }[],
-  result: (id: number) => db.prepare('SELECT * FROM results WHERE league_id = ?').get(id) as { root: string; body: string; hash: string; tx: string | null } | undefined,
+    run('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain) VALUES (?, ?, ?, ?, ?)', [e.league_id, e.entry, e.player, e.picks, e.captain]),
+  snaps: async (rows: Snap[]) => {
+    await ready
+    await client.batch(rows.map((s) => ({ sql: 'INSERT OR IGNORE INTO snapshots (token, ts, price, liq) VALUES (?, ?, ?, ?)', args: [s.token, s.ts, s.price, s.liq] })), 'write')
+  },
+  // Every snapshot of these tokens in [from, to]; the scorer slices windows from it in memory.
+  snapsOf: (tokens: string[], from: number, to: number) =>
+    tokens.length
+      ? all<Snap>(`SELECT token, ts, price, liq FROM snapshots WHERE token IN (${tokens.map(() => '?').join(',')}) AND ts >= ? AND ts <= ? ORDER BY ts`, [...tokens, from, to])
+      : Promise.resolve([] as Snap[]),
+  result: async (id: number) => (await all<ResultRow>('SELECT * FROM results WHERE league_id = ?', [id]))[0],
+  addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

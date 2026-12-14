@@ -1,0 +1,14 @@
+# The server is serverless: this wakes its jobs (price snapshots, entry sync, settlement) every 5 minutes.
+name: cron
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -fsS -X POST "${{ vars.API_URL }}/cron" -H "authorization: Bearer ${{ secrets.CRON_SECRET }}" --max-time 120

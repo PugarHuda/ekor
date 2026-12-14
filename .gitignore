@@ -63,3 +63,5 @@ test-ledger
 server/.env
 server/*.db*
 keys/
+api/
+*.tmp.*
