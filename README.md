@@ -6,6 +6,15 @@ Draft 5 small-cap tokens under a salary cap, pick a captain, and lock your team 
 
 One Seeker, one entry: leagues can require a **Seeker Genesis Token**, so one player can't fill a league with sybil wallets.
 
+<p>
+  <img src="docs/screenshots/1-home.png" width="200" alt="Home: leagues and wallet" />
+  <img src="docs/screenshots/2-token-card.png" width="200" alt="Token card with CoinGecko safety data and 7-day chart" />
+  <img src="docs/screenshots/3-draft.png" width="200" alt="Draft: five picks under the salary cap, captain" />
+  <img src="docs/screenshots/4-entered.png" width="200" alt="Team locked onchain" />
+</p>
+
+Screenshots come from the release APK on an Android emulator with Solana Mobile's fakewallet (`.github/workflows/emulator.yml`).
+
 ## How it works
 
 1. **Draft.** Every league gets a draft pool of about 60 tokens from CoinGecko's onchain data: trending pools, new pools and the top pools on Solana. Majors and stablecoins are left out, and so is any pool under $30K liquidity. Each token has a tier and a salary:
