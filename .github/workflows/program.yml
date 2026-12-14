@@ -39,8 +39,10 @@ jobs:
         run: |
           cd anchor
           cargo build-sbf --version
-          anchor build --ignore-keys --no-idl -- --arch ${{ inputs.arch || 'v3' }}
-          anchor idl build -o target/idl/ekor.json
+          # The template pins host Rust 1.89 for the IDL build; the SBF build must use platform-tools' own rustc.
+          mv rust-toolchain.toml /tmp/
+          cargo build-sbf --manifest-path programs/ekor/Cargo.toml --sbf-out-dir target/deploy --arch ${{ inputs.arch || 'v3' }}
+          mv /tmp/rust-toolchain.toml .
           head -c 52 target/deploy/ekor.so | tail -c 4 | od -An -tx4
       - uses: actions/upload-artifact@v4
         with:
