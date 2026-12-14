@@ -16,9 +16,9 @@ dump() {
   done
   echo "$x"
 }
-# Center of the first node whose text or content-desc matches the regex (case-insensitive).
+# Center of the first node whose whole text or content-desc matches the regex (case-insensitive).
 find_xy() {
-  dump | tr '>' '\n' | grep -iE "(text|content-desc)=\"[^\"]*($1)[^\"]*\"" | head -1 \
+  dump | tr '>' '\n' | grep -iE "(text|content-desc)=\"($1)\"" | head -1 \
     | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' \
     | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'
 }
@@ -28,7 +28,7 @@ tap() { # tap <regex> [tries]
   done; echo "NOT FOUND: $1"; return 1
 }
 scroll_to() { for i in $(seq 1 12); do [ -n "$(find_xy "$1")" ] && return 0; adb shell input swipe 540 1700 540 700 300; sleep 1; done; return 1; }
-wallet_ok() { sleep 4; shot "wallet-$1"; tap 'authorize|approve|accept|^sign|sign transaction|allow|connect|confirm|ok$|yes' 10; }
+wallet_ok() { sleep 6; shot "wallet-$1"; tap '.*(authorize|approve|accept|sign|allow|connect|confirm|ok|yes).*' 10; }
 
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put global anr_show_background 0
@@ -39,19 +39,19 @@ adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & RE
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
 tap 'Hubungkan dompet' && wallet_ok connect; sleep 5; shot connected
-tap 'Liga Mingguan' ; sleep 6; shot league
+tap 'Liga Mingguan.*' ; sleep 6; shot league
 tap 'Cek keamanan token' && sleep 6 && shot token-card
-tap '^Fresh$' ; sleep 1; tap 'Likuiditas'; sleep 1
-tap '^Menengah$' ; sleep 1
+tap 'Tutup detail'; sleep 1; tap 'Fresh' ; sleep 2; tap 'Likuiditas.*'; sleep 1
+tap 'Menengah' ; sleep 2; sleep 1
 for i in 1 2 3 4; do
   xy=$(dump | tr '>' '\n' | grep -E 'text="Likuiditas' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
   [ -n "$xy" ] && adb shell input tap $xy && sleep 1
 done
 adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
-scroll_to 'Kunci tim|Melebihi gaji|Pilih .* token|Butuh minimal|Maksimal'; shot draft-bottom
-tap 'Kunci tim' && wallet_ok sign; sleep 20; shot entered
+scroll_to 'Kunci tim.*|Melebihi gaji.*|Pilih .* token.*|Butuh minimal.*|Maksimal.*'; shot draft-bottom
+tap 'Kunci tim.*' && wallet_ok sign; sleep 20; shot entered
 adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
-tap 'Undang via QR' && sleep 3 && shot qr
+adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Undang via QR' && sleep 3 && shot qr
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
