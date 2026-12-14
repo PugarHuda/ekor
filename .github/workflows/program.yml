@@ -26,10 +26,10 @@ jobs:
             ~/.cargo/registry
             ~/.cache/solana
             anchor/target
-          key: sbf-${{ hashFiles('anchor/Cargo.lock') }}
+          key: sbf-4.5-${{ hashFiles('anchor/Cargo.lock') }}
       - name: Solana and Anchor CLI
         run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.10/install)"
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.5.0/install)"
           echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
           curl -sSfL -o /usr/local/bin/anchor https://github.com/solana-foundation/anchor/releases/download/v1.1.2/anchor-1.1.2-x86_64-unknown-linux-gnu
           chmod +x /usr/local/bin/anchor
