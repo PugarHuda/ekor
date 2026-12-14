@@ -30,6 +30,8 @@ jobs:
           target: google_apis
           profile: pixel_7
           disable-animations: true
+          ram-size: 4096M
+          cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash scripts/emulator-demo.sh
       - uses: actions/upload-artifact@v4

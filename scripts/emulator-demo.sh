@@ -5,8 +5,17 @@ OUT=out; mkdir -p $OUT
 PKG=fun.ekor.app
 n=0
 
-shot() { n=$((n+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)-$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$(printf %02d $n)-$1.xml" >/dev/null 2>&1; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+shot() { dump >/dev/null; n=$((n+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)-$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$(printf %02d $n)-$1.xml" >/dev/null 2>&1; }
+# A slow CI emulator pops "isn't responding" dialogs over the app: answer "Wait" and dump again.
+dump() {
+  for i in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; x=$(adb shell cat /sdcard/ui.xml)
+    case "$x" in *"isn't responding"*)
+      adb shell input tap $(echo "$x" | tr '>' '\n' | grep 'text="Wait"' | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); sleep 2;;
+    *) break;; esac
+  done
+  echo "$x"
+}
 # Center of the first node whose text or content-desc matches the regex (case-insensitive).
 find_xy() {
   dump | tr '>' '\n' | grep -iE "(text|content-desc)=\"[^\"]*($1)[^\"]*\"" | head -1 \
@@ -21,6 +30,9 @@ tap() { # tap <regex> [tries]
 scroll_to() { for i in $(seq 1 12); do [ -n "$(find_xy "$1")" ] && return 0; adb shell input swipe 540 1700 540 700 300; sleep 1; done; return 1; }
 wallet_ok() { sleep 4; shot "wallet-$1"; tap 'authorize|approve|accept|^sign|sign transaction|allow|connect|confirm|ok$|yes' 10; }
 
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
+sleep 30  # let the launcher settle after boot
 adb install -r fakewallet.apk; adb install -r ekor.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & REC=$!
