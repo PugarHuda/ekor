@@ -61,7 +61,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
       className={`rounded-2xl p-4 mb-2 border ${picked ? 'bg-[#1A2614] border-[#B6F36B]' : 'bg-[#141A16] border-[#222B25]'}`}
     >
       <View className="flex-row items-center">
-        {c.image ? <Image source={{ uri: c.image }} className="w-9 h-9 rounded-full mr-3 bg-[#222B25]" /> : <View className="w-9 h-9 rounded-full mr-3 bg-[#222B25]" />}
+        {c.image ? <Image source={{ uri: c.image }} style={{ width: 36, height: 36, borderRadius: 18, marginRight: 12, backgroundColor: "#222B25" }} /> : <View className="w-9 h-9 rounded-full mr-3 bg-[#222B25]" />}
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
             <Text className="text-base font-bold text-[#F2F5F0]" numberOfLines={1}>{c.symbol}</Text>
