@@ -1,0 +1,706 @@
+{
+  "address": "8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c",
+  "metadata": {
+    "name": "ekor",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Ekor: fantasy leagues for long-tail Solana tokens"
+  },
+  "docs": [
+    "Ekor: weekly fantasy leagues for long-tail Solana tokens.",
+    "The program holds the pot and the picks; an oracle posts a merkle root of",
+    "payouts computed from published CoinGecko snapshots; winners claim with a proof."
+  ],
+  "instructions": [
+    {
+      "name": "claim",
+      "discriminator": [
+        62,
+        198,
+        214,
+        193,
+        213,
+        159,
+        108,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "league",
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_league",
+      "discriminator": [
+        129,
+        229,
+        70,
+        201,
+        64,
+        57,
+        180,
+        164
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  97,
+                  103,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              },
+              {
+                "kind": "arg",
+                "path": "args.id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "league"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateLeagueArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "enter",
+      "discriminator": [
+        139,
+        49,
+        209,
+        114,
+        88,
+        91,
+        77,
+        134
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Pays rent and fees, so a player with an empty wallet can still enter (the server sponsors it)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "league",
+          "writable": true
+        },
+        {
+          "name": "identity"
+        },
+        {
+          "name": "sgt_account",
+          "optional": true
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              },
+              {
+                "kind": "account",
+                "path": "identity"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "player_token",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "picks",
+          "type": {
+            "array": [
+              "pubkey",
+              5
+            ]
+          }
+        },
+        {
+          "name": "captain",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "fund",
+      "docs": [
+        "Anyone (a sponsor, the league creator) can add to the prize pot."
+      ],
+      "discriminator": [
+        218,
+        188,
+        111,
+        221,
+        152,
+        113,
+        174,
+        7
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "league"
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "funder_token",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "settle",
+      "discriminator": [
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "results_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Entry",
+      "discriminator": [
+        63,
+        18,
+        152,
+        113,
+        215,
+        246,
+        221,
+        250
+      ]
+    },
+    {
+      "name": "League",
+      "discriminator": [
+        65,
+        23,
+        216,
+        206,
+        217,
+        174,
+        87,
+        182
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "BadSchedule",
+      "msg": "League times must satisfy now < lock < end"
+    },
+    {
+      "code": 6001,
+      "name": "LeagueLocked",
+      "msg": "The league is locked; entries are closed"
+    },
+    {
+      "code": 6002,
+      "name": "LeagueFull",
+      "msg": "The league is full"
+    },
+    {
+      "code": 6003,
+      "name": "BadCaptain",
+      "msg": "Captain must be one of the five picks"
+    },
+    {
+      "code": 6004,
+      "name": "DuplicatePick",
+      "msg": "Picks must be five different tokens"
+    },
+    {
+      "code": 6005,
+      "name": "SgtRequired",
+      "msg": "This league needs a Seeker Genesis Token"
+    },
+    {
+      "code": 6006,
+      "name": "InvalidSgt",
+      "msg": "Not a valid Seeker Genesis Token held by this player"
+    },
+    {
+      "code": 6007,
+      "name": "BadIdentity",
+      "msg": "Entry identity must be the player when no SGT is required"
+    },
+    {
+      "code": 6008,
+      "name": "MissingTokenAccount",
+      "msg": "A token account is needed to pay the entry fee"
+    },
+    {
+      "code": 6009,
+      "name": "NotEnded",
+      "msg": "The league has not ended yet"
+    },
+    {
+      "code": 6010,
+      "name": "SettlementFinal",
+      "msg": "The dispute window has closed; results are final"
+    },
+    {
+      "code": 6011,
+      "name": "NotFinal",
+      "msg": "Results are not final yet"
+    },
+    {
+      "code": 6012,
+      "name": "AlreadyClaimed",
+      "msg": "Already claimed"
+    },
+    {
+      "code": 6013,
+      "name": "BadProof",
+      "msg": "Merkle proof does not match the posted results"
+    },
+    {
+      "code": 6014,
+      "name": "ProofTooLong",
+      "msg": "Proof is too long"
+    }
+  ],
+  "types": [
+    {
+      "name": "CreateLeagueArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "entry_fee",
+            "type": "u64"
+          },
+          {
+            "name": "lock_ts",
+            "type": "i64"
+          },
+          {
+            "name": "end_ts",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_secs",
+            "type": "i64"
+          },
+          {
+            "name": "max_entries",
+            "type": "u32"
+          },
+          {
+            "name": "require_sgt",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Entry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "identity",
+            "docs": [
+              "The SGT mint when the league requires one, otherwise the player."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "picks",
+            "type": {
+              "array": [
+                "pubkey",
+                5
+              ]
+            }
+          },
+          {
+            "name": "captain",
+            "type": "u8"
+          },
+          {
+            "name": "claimed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "League",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "The oracle that posts results."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "mint",
+            "docs": [
+              "Token for entry fees and prizes (SKR on mainnet)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "entry_fee",
+            "type": "u64"
+          },
+          {
+            "name": "lock_ts",
+            "type": "i64"
+          },
+          {
+            "name": "end_ts",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_secs",
+            "docs": [
+              "Seconds after a settle during which the oracle may correct it and nobody can claim."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "max_entries",
+            "type": "u32"
+          },
+          {
+            "name": "entries",
+            "type": "u32"
+          },
+          {
+            "name": "require_sgt",
+            "docs": [
+              "When true, each entry is keyed by a Seeker Genesis Token: one device, one entry."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "results_hash",
+            "docs": [
+              "sha256 of the published results file, so anyone can recompute the root."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "settled_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ],
+  "constants": [
+    {
+      "name": "ENTRY_SEED",
+      "type": "bytes",
+      "value": "[101, 110, 116, 114, 121]"
+    },
+    {
+      "name": "LEAGUE_SEED",
+      "type": "bytes",
+      "value": "[108, 101, 97, 103, 117, 101]"
+    }
+  ]
+}

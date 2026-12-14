@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "scheme": "ekor",
+    "userInterfaceStyle": "dark",
+    "orientation": "default",
+    "web": {
+      "output": "static"
+    },
+    "name": "Ekor",
+    "slug": "ekor",
+    "android": {
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "package": "fun.ekor.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-dev-client",
+        {
+          "showMenuAtLaunch": false,
+          "skipOnboarding": true
+        }
+      ],
+      "expo-router",
+      "expo-background-task",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ekor memakai kamera untuk memindai QR undangan liga.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-notifications",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Ekor",
+              "label": "Ekor: skor liga",
+              "description": "Peringkat dan skor tim Ekor-mu, langsung di layar utama.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+# Ekor
+
+**Ekor** (Indonesian for *tail*) is a weekly fantasy league for long-tail Solana tokens, built for the Solana Seeker.
+
+Draft 5 small-cap tokens under a salary cap, pick a captain, and lock your team onchain. For a week your team scores on what actually matters in the long tail: did the price go up, and **did the liquidity stay**? Tokens that get rugged lose points. The top three split the pot, paid by an Anchor program through a merkle claim.
+
+One Seeker, one entry: leagues can require a **Seeker Genesis Token**, so one player can't fill a league with sybil wallets.
+
+## How it works
+
+1. **Draft.** Every league gets a draft pool of about 60 tokens from CoinGecko's onchain data: trending pools, new pools and the top pools on Solana. Majors and stablecoins are left out, and so is any pool under $30K liquidity. Each token has a tier and a salary:
+   - **Fresh** (pool younger than 7 days) scores ×1.5
+   - **Menengah** (mid) scores ×1.2
+   - **Mapan** (established, FDV ≥ $50M) scores ×1
+   
+   The salary grows with liquidity (8 to 30). A team is 5 tokens under a 90 cap, with at least 1 Fresh and at most 2 Mapan. The captain scores ×2.
+2. **Lock.** The player signs the `enter` transaction with Mobile Wallet Adapter. The picks are stored in an `Entry` account, so nobody can change them later, the server included. The server pays the network fee, so a new wallet can play.
+3. **Score.** Per token: half the price return (capped to −100…+200%), +30 if it kept half its liquidity, up to +40 for liquidity kept, −60 if 80% of the liquidity left. Start and end prices are medians of 5-minute snapshots, so one manipulated print can't swing a score.
+4. **Settle.** At the end, the oracle publishes the full results JSON (every snapshot used, every score) and posts its sha256 plus the merkle root of the payouts onchain. A dispute window follows, during which the oracle can still correct the results. After it, winners claim with a merkle proof, and the program verifies the proof before it pays from the league vault.
+
+## How the CoinGecko API is used
+
+The server is the only thing that holds the API key: the APK never sees it (see `server/src/coingecko.ts`). It uses the CoinGecko onchain (GeckoTerminal) endpoints:
+
+| Endpoint | Used for |
+|---|---|
+| `/onchain/networks/solana/trending_pools` | Draft pool: what is moving now |
+| `/onchain/networks/solana/new_pools` | Draft pool: the Fresh tier |
+| `/onchain/networks/solana/pools` | Draft pool: deepest pools by volume |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Price and liquidity snapshots every 5 min (the scoring engine) |
+| `/onchain/networks/solana/tokens/{address}/info` | Token safety card: mint/freeze authority, GT score, holders, description |
+| `/onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder concentration |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Price chart on the token card |
+
+Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 5 minutes. The app shows "Data by CoinGecko" on every screen.
+
+## How Solana Mobile is used
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect, and sign the `enter` and `claim` transactions. The server partly signs as fee payer, and the wallet adds the player's signature (`src/lib/use-sponsored-tx.ts`).
+- **Seeker Genesis Token**: the program parses the Token-2022 `TokenGroupMember` extension of the SGT mint and checks that its group is the SGT group, and that the player holds it (`anchor/programs/ekor/src/sgt.rs`). The entry PDA is keyed by the SGT mint, so one Seeker gets one entry per league. Devnet has no SGT, so devnet leagues run with `require_sgt = false`, and the app checks the SGT on mainnet to show the badge.
+- **SKR**: league pots and entry fees are SPL tokens. On mainnet the mint is SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`). On devnet a 6-decimal stand-in mint plays its part.
+- **Home-screen widget and notifications**: an Android widget shows your rank and score. A background task (about every 15 min, no push server) refreshes it and posts a local notification when your rank changes or the league settles.
+- **QR invites**: a league shows a QR code (`ekor://league/<id>`), and a friend scans it with the in-app camera to join.
+
+## Repository
+
+```
+anchor/programs/ekor   Anchor program: create_league, fund, enter, settle, claim
+anchor/src/client/js   Codama-generated TypeScript client
+server/                Hono server: CoinGecko, scoring, results, sponsored transactions
+src/                   Expo app (expo-router)
+src/widget/            Android widget and background refresh
+```
+
+## Setup
+
+Requirements: Node 24+, pnpm, and for the program Rust, the Solana CLI 3.1 and Anchor 1.1.2.
+
+**Program**
+
+```sh
+cd anchor
+cargo test -p ekor --lib          # merkle, SGT parser
+anchor build
+solana program deploy target/deploy/ekor.so --program-id <program-keypair.json> --url devnet
+cd .. && pnpm codama:js           # regenerate the TypeScript client
+```
+
+Devnet program id: `8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c`
+
+**Server**
+
+```sh
+cd server
+cp .env.example .env              # add CG_PRO_KEY or CG_DEMO_KEY, ORACLE_KEYPAIR, ADMIN_TOKEN, MINT
+pnpm install --ignore-workspace
+pnpm test
+pnpm start
+```
+
+The oracle keypair pays for sponsored transactions and signs settlements: fund it with devnet SOL. Create a league:
+
+```sh
+curl -X POST localhost:8787/admin/leagues -H "authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"name":"Liga Minggu Ini","lockInMin":60,"durationMin":10080,"sponsorPot":"100000000"}'
+```
+
+**App**
+
+```sh
+pnpm install
+cp .env.example .env              # EXPO_PUBLIC_API_URL = your server
+npx expo prebuild -p android
+npx expo run:android
+```
+
+The APK is built by `.github/workflows/apk.yml` and attached to each GitHub release.
+
+## Trust model
+
+The oracle decides the scores, but it can't pick the winners in secret: the picks are onchain, every snapshot is in the published results, and the results hash is onchain. Anyone can recompute the board and dispute it during the window. Funds only leave the vault through a merkle proof that matches the posted root.
+
+## License
+
+MIT

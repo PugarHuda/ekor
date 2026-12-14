@@ -1,0 +1,44 @@
+# Builds the Ekor APK. Tag a commit `v*` to attach it to a GitHub release.
+name: apk
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: pnpm install --frozen-lockfile
+      - run: npx tsc --noEmit
+      - name: Prebuild
+        run: npx expo prebuild -p android --no-install
+      - name: Release APK
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+        run: cd android && ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ekor.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekor-apk
+          path: ekor.apk
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: ekor.apk

@@ -1,0 +1,35 @@
+use anchor_lang::prelude::*;
+
+#[error_code]
+pub enum EkorError {
+    #[msg("League times must satisfy now < lock < end")]
+    BadSchedule,
+    #[msg("The league is locked; entries are closed")]
+    LeagueLocked,
+    #[msg("The league is full")]
+    LeagueFull,
+    #[msg("Captain must be one of the five picks")]
+    BadCaptain,
+    #[msg("Picks must be five different tokens")]
+    DuplicatePick,
+    #[msg("This league needs a Seeker Genesis Token")]
+    SgtRequired,
+    #[msg("Not a valid Seeker Genesis Token held by this player")]
+    InvalidSgt,
+    #[msg("Entry identity must be the player when no SGT is required")]
+    BadIdentity,
+    #[msg("A token account is needed to pay the entry fee")]
+    MissingTokenAccount,
+    #[msg("The league has not ended yet")]
+    NotEnded,
+    #[msg("The dispute window has closed; results are final")]
+    SettlementFinal,
+    #[msg("Results are not final yet")]
+    NotFinal,
+    #[msg("Already claimed")]
+    AlreadyClaimed,
+    #[msg("Merkle proof does not match the posted results")]
+    BadProof,
+    #[msg("Proof is too long")]
+    ProofTooLong,
+}

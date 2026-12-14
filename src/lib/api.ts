@@ -1,0 +1,45 @@
+// The Ekor server: CoinGecko data, scoring and sponsored transactions. The CoinGecko key lives
+// only there, never in this app.
+export const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8787'
+
+export type Tier = 'mapan' | 'menengah' | 'fresh'
+export type Card = {
+  token: string; pool: string; symbol: string; name: string; image: string | null
+  price: number; liq: number; vol24: number; fdv: number; ageDays: number; change24: number; tier: Tier; cost: number
+}
+export type League = {
+  id: number; name: string; address: string; entryFee: string; lockTs: number; endTs: number; requireSgt: boolean
+  status: 'open' | 'live' | 'ended' | 'settled'; entries: number
+}
+export type LeagueDetail = League & { pot: string; universe: Card[] }
+export type TokenScore = { token: string; symbol: string; total: number; ret: number }
+export type Row = { entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[] }
+export type Board = { status: League['status']; rows: Row[] }
+export type Results = { pot: string; winners: { entry: string; amount: string }[]; root: string }
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(API + path, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } })
+  const body = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`)
+  return body as T
+}
+
+export const api = {
+  rules: () => req<{ picks: number; cap: number; minFresh: number; maxMapan: number }>('/rules'),
+  leagues: () => req<League[]>('/leagues'),
+  league: (id: number) => req<LeagueDetail>(`/leagues/${id}`),
+  board: (id: number) => req<Board>(`/leagues/${id}/board`),
+  results: (id: number) => req<Results>(`/leagues/${id}/results`),
+  token: (addr: string, pool: string) => req<any>(`/token/${addr}?pool=${pool}`),
+  sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
+  enterTx: (id: number, body: { player: string; picks: string[]; captain: number }) =>
+    req<{ tx: string }>(`/leagues/${id}/enter-tx`, { method: 'POST', body: JSON.stringify(body) }),
+  claimTx: (id: number, body: { entry: string; player: string }) =>
+    req<{ tx: string; amount: string }>(`/leagues/${id}/claim-tx`, { method: 'POST', body: JSON.stringify(body) }),
+  sync: (id: number) => req(`/leagues/${id}/sync`, { method: 'POST' }),
+}
+
+export const usd = (n: number) =>
+  n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(2)}`
+export const skr = (raw: string | bigint) => (Number(raw) / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`

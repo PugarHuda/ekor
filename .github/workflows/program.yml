@@ -1,0 +1,51 @@
+# Builds the Ekor Anchor program and, when run by hand, deploys it to devnet.
+name: program
+on:
+  push:
+    paths: ['anchor/**', '.github/workflows/program.yml']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to devnet
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/solana
+            anchor/target
+          key: sbf-${{ hashFiles('anchor/Cargo.lock') }}
+      - name: Solana and Anchor CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.10/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+          curl -sSfL -o /usr/local/bin/anchor https://github.com/solana-foundation/anchor/releases/download/v1.1.2/anchor-1.1.2-x86_64-unknown-linux-gnu
+          chmod +x /usr/local/bin/anchor
+      - name: Unit tests
+        run: cd anchor && cargo test -p ekor --lib
+      - name: Build
+        run: cd anchor && anchor build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekor-program
+          path: |
+            anchor/target/deploy/ekor.so
+            anchor/target/idl/ekor.json
+      - name: Deploy to devnet
+        if: inputs.deploy
+        env:
+          PROGRAM_KEYPAIR: ${{ secrets.PROGRAM_KEYPAIR }}
+          DEPLOYER_KEYPAIR: ${{ secrets.DEPLOYER_KEYPAIR }}
+        run: |
+          echo "$PROGRAM_KEYPAIR" > /tmp/program.json
+          echo "$DEPLOYER_KEYPAIR" > /tmp/deployer.json
+          solana program deploy anchor/target/deploy/ekor.so --program-id /tmp/program.json \
+            --keypair /tmp/deployer.json --url devnet --with-compute-unit-price 10000
+          rm /tmp/program.json /tmp/deployer.json
