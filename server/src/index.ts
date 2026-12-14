@@ -46,10 +46,12 @@ app.get('/leagues/:id/results', (c) => {
 
 // Card details and a mini chart for the draft screen.
 app.get('/token/:addr', async (c) => {
+  // Only draft-pool tokens: the path goes to CoinGecko on our key, so no arbitrary input.
   const t = c.req.param('addr')
-  const pool = c.req.query('pool')
-  const [card, chart] = await Promise.all([tokenCard(t), pool ? poolOhlcv(pool, 7) : []])
-  return c.json({ ...card, chart })
+  const card = q.leagues().flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t)
+  if (!card) return c.json({ error: 'token tidak ada di draft pool' }, 404)
+  const [info, chart] = await Promise.all([tokenCard(card.token), poolOhlcv(card.pool, 7)])
+  return c.json({ ...info, chart })
 })
 
 // Seeker Genesis Token check on mainnet: a Token-2022 NFT whose mint is a member of the SGT group.
@@ -74,7 +76,8 @@ app.post('/leagues/:id/enter-tx', async (c) => {
   if (status(l) !== 'open') return c.json({ error: 'liga sudah terkunci' }, 400)
   const invalid = checkLineup(picks, captain, JSON.parse(l.universe))
   if (invalid) return c.json({ error: invalid }, 400)
-  // ponytail: sponsoring has no per-wallet budget; one entry per wallet per league is enforced onchain.
+  // ponytail: no per-wallet sponsorship budget. The drain is capped by max_entries per league (rent ~0.002 SOL
+  // each); mainnet leagues require an SGT, one entry per Seeker. Add a signed-nonce + per-IP budget if abused.
   const tx = await chain.enterTx(address(l.address!), address(player), picks.map((p) => address(p)), captain)
   return c.json({ tx })
 })
@@ -117,7 +120,7 @@ app.post('/admin/leagues', async (c) => {
   const endTs = lockTs + b.durationMin * 60_000
   const league = await chain.createLeague({
     id: BigInt(id), mint, entryFee: BigInt(b.entryFee ?? '0'), lockTs, endTs, disputeSecs: Number(process.env.DISPUTE_SECS ?? 600),
-    maxEntries: b.maxEntries ?? 1000, requireSgt: !!b.requireSgt,
+    maxEntries: b.maxEntries ?? 200, requireSgt: !!b.requireSgt,
   })
   db.prepare('INSERT INTO leagues (id, name, address, entry_fee, lock_ts, end_ts, require_sgt, universe, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, b.name, league, b.entryFee ?? '0', lockTs, endTs, b.requireSgt ? 1 : 0, JSON.stringify(universe), now)
