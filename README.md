@@ -36,12 +36,12 @@ The server is the only thing that holds the API key: the APK never sees it (see 
 | `/onchain/networks/solana/trending_pools` | Draft pool: what is moving now |
 | `/onchain/networks/solana/new_pools` | Draft pool: the Fresh tier |
 | `/onchain/networks/solana/pools` | Draft pool: deepest pools by volume |
-| `/onchain/networks/solana/tokens/multi/{addresses}` | Price and liquidity snapshots every 5 min (the scoring engine) |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Price and liquidity snapshots every 15 min (the scoring engine) |
 | `/onchain/networks/solana/tokens/{address}/info` | Token safety card: mint/freeze authority, GT score, holders, description |
 | `/onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder concentration |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Price chart on the token card |
 
-Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 5 minutes. The app shows "Data by CoinGecko" on every screen.
+Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 15 minutes. The app shows "Data by CoinGecko" on every screen.
 
 ## How Solana Mobile is used
 
