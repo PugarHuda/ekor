@@ -166,6 +166,7 @@ export const q = {
   },
   setSeeker: (id: number) => run('UPDATE leagues SET seeker = 1 WHERE id = ?', [id]),
   proPlayers: async () => new Set((await all<{ player: string }>('SELECT player FROM pro WHERE until > ?', [Date.now()])).map((r) => r.player)),
+  seekerPlayers: async (league: number) => new Set((await all<{ player: string }>('SELECT player FROM seeker_entries WHERE league_id = ?', [league])).map((r) => r.player)),
   setSponsor: (id: number, name: string | null) => run('UPDATE leagues SET sponsor = ? WHERE id = ?', [name, id]),
   proUntil: async (player: string) => Number((await all<{ until: number }>('SELECT until FROM pro WHERE player = ?', [player]))[0]?.until ?? 0),
   // A payment counts once (its signature is the key); each adds `days` from today or from the current end.

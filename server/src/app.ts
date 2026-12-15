@@ -72,7 +72,7 @@ app.post('/leagues', async (c) => {
   // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
   const ip = c.req.header('x-real-ip') ?? 'local' // set by Vercel's edge, not by the client
   const createPrivate = async () => {
-    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > (perDay > 1 ? 10 : 3)) throw new Error('too many new leagues from one network today')
+    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > 3) throw new Error('three new leagues per day from one network') // Pro is unsigned here, so it never loosens this
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
     if (recent.filter((l) => l.creator === creator).length >= perDay || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
@@ -696,7 +696,8 @@ async function syncEntries(l: LeagueRow) {
   if (!l.address) return
   // A private league's PDA is public onchain, so anyone could call `enter` directly. Only entries from players who
   // came through the invite key count. ponytail: an oracle co-signature on enter would enforce this onchain.
-  const invited = l.private ? await q.invited(l.id) : null
+  // The same for the Seeker Cup on devnet: only entries whose Seeker Genesis Token the server checked count.
+  const invited = l.private ? await q.invited(l.id) : l.seeker && !l.require_sgt ? await q.seekerPlayers(l.id) : null
   const benches = await chain.benchesOf(address(l.address))
   for (const e of await chain.entriesOf(address(l.address)))
     if (!invited || invited.has(e.player))
