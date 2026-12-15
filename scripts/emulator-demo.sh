@@ -36,8 +36,8 @@ adb shell settings put system show_touches 1  # taps visible in the recording
 sleep 30  # let the launcher settle after boot
 adb install -r fakewallet.apk; adb install -r ekor.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
-# screenrecord stops at 180 s, so a second segment picks up where the first ends.
-adb shell 'screenrecord --bit-rate 6000000 /sdcard/demo1.mp4; screenrecord --bit-rate 6000000 /sdcard/demo2.mp4' & REC=$!
+# screenrecord stops at 180 s, so further segments pick up where the previous one ends.
+adb shell 'screenrecord --bit-rate 6000000 /sdcard/demo1.mp4; screenrecord --bit-rate 6000000 /sdcard/demo2.mp4; screenrecord --bit-rate 6000000 /sdcard/demo3.mp4' & REC=$!
 T0=$(date +%s)  # marks.txt: seconds into demo.mp4 for each screenshot
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot how
@@ -83,7 +83,7 @@ tap 'Head-to-head' 3; tap '10 SKR' 3; scroll_to 'Create league' && tap 'Create l
 scroll_to 'Get 100 SKR' && tap 'Get 100 SKR' 3; sleep 10; shot faucet
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
-adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
-adb pull /sdcard/demo1.mp4 $OUT/demo1.mp4; adb pull /sdcard/demo2.mp4 $OUT/demo2.mp4
+adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
+adb pull /sdcard/demo1.mp4 $OUT/demo1.mp4; adb pull /sdcard/demo2.mp4 $OUT/demo2.mp4; adb pull /sdcard/demo3.mp4 $OUT/demo3.mp4
 adb logcat -d -s ReactNativeJS:V > $OUT/react-native.log
 ls -la $OUT
