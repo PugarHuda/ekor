@@ -29,9 +29,13 @@ export const FORMAT: Record<Format, { label: string; pays: string }> = {
 }
 export type Played = League & { rank: number; of: number; score: number; vsIndex: number | null }
 export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number } }
-export type LeagueDetail = League & { pot: string; universe: Card[] }
+// dispute: once settled, when results become final and whether someone has challenged them.
+export type LeagueDetail = League & { pot: string; universe: Card[]; dispute: { until: number; challenge: { challenger: string; openedAt: number; resolved: boolean } | null } | null }
 export type TokenScore = { token: string; symbol: string; total: number; ret: number; kept: number }
-export type Row = { entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[] }
+export type Row = {
+  entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[]
+  bench: (TokenScore & { in: boolean; for: string | null }) | null
+}
 // index: the Ekor Index benchmark team (never ranked); owned: % of teams that picked each token. Both appear once the draft closes.
 export type Board = { status: League['status']; rows: Row[]; owned: Record<string, number>; index: { picks: string[]; captain: number; score: number; tokens: TokenScore[] } | null }
 export type Radar = {
@@ -68,10 +72,12 @@ export const api = {
   createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),
   sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
-  enterTx: (id: number, body: { player: string; picks: string[]; captain: number }, k?: string) =>
+  enterTx: (id: number, body: { player: string; picks: string[]; captain: number; bench?: string }, k?: string) =>
     req<{ tx: string }>(`/leagues/${id}/enter-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   claimTx: (id: number, body: { entry: string; player: string }, k?: string) =>
     req<{ tx: string; amount: string }>(`/leagues/${id}/claim-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
+  challengeTx: (id: number, body: { player: string; reason: string }, k?: string) =>
+    req<{ tx: string }>(`/leagues/${id}/challenge-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 

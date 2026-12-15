@@ -12,8 +12,10 @@ import {
   getMintSize, getMintToCheckedInstruction,
 } from '@solana-program/token'
 import {
-  EKOR_PROGRAM_ADDRESS, fetchEntry, fetchLeague, getClaimInstruction, getCreateLeagueInstructionAsync, getEntryDecoder, getEntrySize,
-  getEnterInstructionAsync, getFundInstruction, getSettleInstruction,
+  EKOR_PROGRAM_ADDRESS, fetchEntry, fetchLeague, fetchMaybeChallenge, findChallengePda, findEntryPda, getBenchDecoder, getBenchSize,
+  getOpenChallengeInstructionAsync, getClaimInstructionAsync, getCreateLeagueInstructionAsync, getEntryDecoder, getEntrySize,
+  getEnterInstructionAsync, getExpireChallengeInstruction, getFundInstruction, getResolveChallengeInstruction, getSetBenchInstructionAsync,
+  getSettleInstruction,
 } from '../../anchor/src/client/js/generated/index.ts'
 
 export const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
@@ -126,7 +128,20 @@ async function sponsored(ixs: Instruction[]) {
   return getBase64EncodedWireTransaction(tx)
 }
 
-export async function enterTx(league: Address, player: Address, picks: Address[], captain: number) {
+// Bench picks of a league's entries (entry -> token). Bench accounts start with the league, like entries.
+export async function benchesOf(league: Address) {
+  const accounts = await rpc.getProgramAccounts(EKOR_PROGRAM_ADDRESS, {
+    encoding: 'base64',
+    filters: [{ dataSize: BigInt(getBenchSize()) }, { memcmp: { offset: 8n, bytes: league as string as Base58EncodedBytes, encoding: 'base58' } }],
+  }).send()
+  const dec = getBenchDecoder()
+  return new Map(accounts.map((a: any) => {
+    const b = dec.decode(Buffer.from(a.account.data[0], 'base64'))
+    return [b.entry as string, b.token as string]
+  }))
+}
+
+export async function enterTx(league: Address, player: Address, picks: Address[], captain: number, bench?: Address) {
   const l = await fetchLeague(rpc, league)
   const p = createNoopSigner(player)
   const ixs: Instruction[] = []
@@ -135,6 +150,10 @@ export async function enterTx(league: Address, player: Address, picks: Address[]
   ixs.push(await getEnterInstructionAsync({
     payer: oracle, player: p, league, identity: player, mint: l.data.mint, vault: l.data.vault, playerToken, picks, captain,
   }))
+  if (bench) {
+    const [entry] = await findEntryPda({ league, identity: player })
+    ixs.push(await getSetBenchInstructionAsync({ payer: oracle, player: p, league, entry, token: bench }))
+  }
   return sponsored(ixs)
 }
 
@@ -143,8 +162,44 @@ export async function claimTx(league: Address, entry: Address, player: Address, 
   const playerToken = await ata(player, l.data.mint)
   return sponsored([
     getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: player, mint: l.data.mint, ata: playerToken }),
-    getClaimInstruction({ player: createNoopSigner(player), league, entry, mint: l.data.mint, playerToken, vault: l.data.vault, amount, proof }),
+    await getClaimInstructionAsync({ player: createNoopSigner(player), league, entry, mint: l.data.mint, playerToken, vault: l.data.vault, amount, proof }),
   ])
+}
+
+// Challenges: a player disputes posted results with a bond; the oracle answers within RESOLVE_SECS.
+export async function challengeOf(league: Address) {
+  const [pda] = await findChallengePda({ league })
+  const c = await fetchMaybeChallenge(rpc, pda)
+  return c.exists ? { challenger: c.data.challenger as string, bond: c.data.bond.toString(), openedAt: Number(c.data.openedAt) * 1000, resolved: c.data.resolved } : null
+}
+
+export async function challengeTx(league: Address, challenger: Address, reasonHash: Uint8Array) {
+  const l = await fetchLeague(rpc, league)
+  return sponsored([
+    await getOpenChallengeInstructionAsync({
+      payer: oracle, challenger: createNoopSigner(challenger), league, mint: l.data.mint, challengerToken: await ata(challenger, l.data.mint), vault: l.data.vault, reasonHash,
+    }),
+  ])
+}
+
+export async function resolveChallenge(league: Address, upheld: boolean, root: Uint8Array, hash: Uint8Array) {
+  const l = await fetchLeague(rpc, league)
+  const [challenge] = await findChallengePda({ league })
+  const c = await fetchMaybeChallenge(rpc, challenge)
+  if (!c.exists) throw new Error('no open challenge')
+  return send([getResolveChallengeInstruction({
+    authority: oracle, league, challenge, mint: l.data.mint, challengerToken: await ata(c.data.challenger, l.data.mint), vault: l.data.vault, upheld, root, resultsHash: hash,
+  })])
+}
+
+export async function expireChallenge(league: Address) {
+  const l = await fetchLeague(rpc, league)
+  const [challenge] = await findChallengePda({ league })
+  const c = await fetchMaybeChallenge(rpc, challenge)
+  if (!c.exists) throw new Error('no open challenge')
+  return send([getExpireChallengeInstruction({
+    league, challenge, rentTo: oracle.address, mint: l.data.mint, challengerToken: await ata(c.data.challenger, l.data.mint), vault: l.data.vault,
+  })])
 }
 
 export const leagueAccount = (league: Address) => fetchLeague(rpc, league)

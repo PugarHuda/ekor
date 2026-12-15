@@ -51,3 +51,14 @@ test('contest formats split the pot', async () => {
   const pay = payouts(['a', 'b', 'c', 'd'].map((e, i) => ({ entry: e, score: 10 - i })), 1000n, splitFor('fifty', 4))
   assert.deepEqual([...pay], [['a', 500n], ['b', 500n]])
 })
+
+test('the bench steps in for the first rugged pick, without the captain bonus', () => {
+  const ok = { start: { price: 1, liq: 100 }, end: { price: 1, liq: 100 }, tier: 'mapan' as const }
+  const rug = { start: { price: 1, liq: 100 }, end: { price: 0.1, liq: 5 }, tier: 'mapan' as const }
+  const team = [rug, ok, ok, rug, ok]
+  const plain = teamScore(team, 0)
+  const benched = teamScore(team, 0, ok)
+  assert.equal(benched.sub, 0)
+  assert.equal(benched.total, plain.total - plain.tokens[0].total + 70)
+  assert.equal(teamScore([ok, ok, ok, ok, ok], 0, rug).sub, -1)
+})

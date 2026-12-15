@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { q, type LeagueRow } from './db.ts'
 import { median, payouts, splitFor, teamScore, type Obs } from './score.ts'
-import { checkLineup, indexTeam, type Card } from './universe.ts'
+import { checkBench, checkLineup, indexTeam, type Card } from './universe.ts'
 import { build, leaf } from './merkle.ts'
 import { getAddressEncoder, type Address } from '@solana/kit'
 
@@ -14,7 +14,7 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const cards = new Map(universe.map((c) => [c.token, c]))
   const entries = await q.entries(l.id)
   const idx = indexTeam(universe)
-  const tokens = [...new Set([...entries.flatMap((e) => JSON.parse(e.picks) as string[]), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
+  const tokens = [...new Set([...entries.flatMap((e) => [...(JSON.parse(e.picks) as string[]), ...(e.bench ? [e.bench] : [])]), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
   const snaps = now < l.lock_ts ? [] : await q.snapsOf(tokens, l.lock_ts, Math.min(now, l.end_ts))
   const within = (t: string, from: number, to: number) => snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to)
   // Live board only: an empty window (first minutes after lock, a missed tick) falls back to the nearest snapshot
@@ -35,9 +35,14 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const rows = entries.map((e) => {
     const picks: string[] = JSON.parse(e.picks)
     const invalid = checkLineup(picks, e.captain, universe)
-    if (invalid || now < l.lock_ts) return { entry: e.entry, player: e.player, picks, captain: e.captain, invalid, score: 0, tokens: [] as any[] }
-    const s = teamScore(picks.map((p) => ({ ...get(p), tier: cards.get(p)!.tier })), e.captain)
-    return { entry: e.entry, player: e.player, picks, captain: e.captain, invalid: null, score: s.total, tokens: s.tokens.map((t, i) => ({ token: picks[i], symbol: cards.get(picks[i])!.symbol, ...t })) }
+    if (invalid || now < l.lock_ts) return { entry: e.entry, player: e.player, picks, captain: e.captain, invalid, score: 0, tokens: [] as any[], bench: null }
+    const bench = e.bench && !checkBench(e.bench, picks, universe) ? e.bench : null
+    const s = teamScore(picks.map((p) => ({ ...get(p), tier: cards.get(p)!.tier })), e.captain, bench ? { ...get(bench), tier: cards.get(bench)!.tier } : undefined)
+    return {
+      entry: e.entry, player: e.player, picks, captain: e.captain, invalid: null, score: s.total,
+      tokens: s.tokens.map((t, i) => ({ token: picks[i], symbol: cards.get(picks[i])!.symbol, ...t })),
+      bench: bench && s.bench ? { token: bench, symbol: cards.get(bench)!.symbol, ...s.bench, in: s.sub >= 0, for: s.sub >= 0 ? picks[s.sub] : null } : null,
+    }
   })
   rows.sort((a, b) => b.score - a.score)
   if (now < l.lock_ts) return { rows, prices: {}, owned: {}, index: null }
@@ -70,7 +75,7 @@ export async function results(l: LeagueRow, pot: bigint, now = Date.now(), allow
   const tree = build(winners.map((w) => leaf(new Uint8Array(enc.encode(w.entry as Address)), w.amount)))
   const body = JSON.stringify({
     league: l.id, address: l.address, pot: pot.toString(), lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW,
-    prices: b.prices, board: b.rows.map((r) => ({ entry: r.entry, player: r.player, picks: r.picks, captain: r.captain, invalid: r.invalid, score: r.score })),
+    prices: b.prices, board: b.rows.map((r) => ({ entry: r.entry, player: r.player, picks: r.picks, captain: r.captain, bench: r.bench?.token ?? null, benchIn: r.bench?.in ?? false, invalid: r.invalid, score: r.score })),
     gaps, winners: winners.map((w) => ({ entry: w.entry, amount: w.amount.toString() })),
     root: Buffer.from(tree.root).toString('hex'),
   })

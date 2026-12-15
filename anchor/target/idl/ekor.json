@@ -61,6 +61,31 @@
         },
         {
           "name": "token_program"
+        },
+        {
+          "name": "challenge",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -314,6 +339,81 @@
       ]
     },
     {
+      "name": "expire_challenge",
+      "docs": [
+        "After the oracle's time to answer has passed, anyone can close a challenge: results stand, the bond goes back."
+      ],
+      "discriminator": [
+        73,
+        82,
+        20,
+        227,
+        216,
+        66,
+        58,
+        41
+      ],
+      "accounts": [
+        {
+          "name": "league",
+          "relations": [
+            "challenge"
+          ]
+        },
+        {
+          "name": "challenge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_to",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "challenger_token",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "fund",
       "docs": [
         "Anyone (a sponsor, the league creator) can add to the prize pot."
@@ -365,6 +465,281 @@
       ]
     },
     {
+      "name": "open_challenge",
+      "docs": [
+        "Anyone can dispute posted results inside the dispute window by posting a bond. Claims wait for the oracle."
+      ],
+      "discriminator": [
+        56,
+        176,
+        3,
+        12,
+        28,
+        205,
+        10,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Pays rent, so the server can sponsor it like every other transaction."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "challenger",
+          "signer": true
+        },
+        {
+          "name": "league"
+        },
+        {
+          "name": "challenge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "challenger_token",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "reason_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "resolve_challenge",
+      "docs": [
+        "The oracle answers a challenge. Upheld: new results are posted, the dispute window restarts, the bond is refunded.",
+        "Rejected: the bond stays in the vault."
+      ],
+      "discriminator": [
+        81,
+        191,
+        124,
+        119,
+        131,
+        248,
+        157,
+        109
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league",
+          "writable": true,
+          "relations": [
+            "challenge"
+          ]
+        },
+        {
+          "name": "challenge",
+          "docs": [
+            "Closed once answered, so corrected results can be challenged again."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "challenger_token",
+          "docs": [
+            "Where an upheld bond goes back to."
+          ],
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "upheld",
+          "type": "bool"
+        },
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "results_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_bench",
+      "docs": [
+        "One bench pick per entry, set before the league locks."
+      ],
+      "discriminator": [
+        126,
+        106,
+        144,
+        196,
+        10,
+        198,
+        215,
+        199
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "player",
+          "signer": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "league",
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry"
+        },
+        {
+          "name": "bench",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  101,
+                  110,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "entry"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "token",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "settle",
       "discriminator": [
         175,
@@ -412,6 +787,32 @@
     }
   ],
   "accounts": [
+    {
+      "name": "Bench",
+      "discriminator": [
+        186,
+        90,
+        238,
+        39,
+        87,
+        3,
+        95,
+        166
+      ]
+    },
+    {
+      "name": "Challenge",
+      "discriminator": [
+        119,
+        250,
+        161,
+        121,
+        119,
+        81,
+        22,
+        208
+      ]
+    },
     {
       "name": "Entry",
       "discriminator": [
@@ -514,9 +915,133 @@
       "code": 6014,
       "name": "ProofTooLong",
       "msg": "Proof is too long"
+    },
+    {
+      "code": 6015,
+      "name": "NotInDisputeWindow",
+      "msg": "Results can only be challenged inside the dispute window"
+    },
+    {
+      "code": 6016,
+      "name": "ChallengeOpen",
+      "msg": "A challenge of these results is still open"
+    },
+    {
+      "code": 6017,
+      "name": "AlreadyResolved",
+      "msg": "This challenge is already resolved"
+    },
+    {
+      "code": 6018,
+      "name": "BenchInPicks",
+      "msg": "The bench pick must be a token that is not already in the team"
+    },
+    {
+      "code": 6019,
+      "name": "BondOverflow",
+      "msg": "Bond amount overflows"
+    },
+    {
+      "code": 6020,
+      "name": "SelfChallenge",
+      "msg": "The oracle can't challenge its own results"
+    },
+    {
+      "code": 6021,
+      "name": "ResolveTooLate",
+      "msg": "The oracle's time to answer this challenge is over"
+    },
+    {
+      "code": 6022,
+      "name": "ResolveNotDue",
+      "msg": "The oracle still has time to answer this challenge"
+    },
+    {
+      "code": 6023,
+      "name": "CorrectionTooLate",
+      "msg": "Too late to correct these results; they stand"
     }
   ],
   "types": [
+    {
+      "name": "Bench",
+      "docs": [
+        "An entry's bench pick: steps in for a pick that gets rugged (the oracle applies it when scoring)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "entry",
+            "type": "pubkey"
+          },
+          {
+            "name": "token",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Challenge",
+      "docs": [
+        "An open dispute of a league's posted results. Claims wait until the oracle resolves it.",
+        "A separate PDA, so League accounts created before challenges existed keep their layout."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "challenger",
+            "type": "pubkey"
+          },
+          {
+            "name": "bond",
+            "type": "u64"
+          },
+          {
+            "name": "reason_hash",
+            "docs": [
+              "sha256 of the challenger's written reason (published off-chain)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "opened_at",
+            "type": "i64"
+          },
+          {
+            "name": "resolved",
+            "type": "bool"
+          },
+          {
+            "name": "upheld",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
     {
       "name": "CreateLeagueArgs",
       "type": {
@@ -692,6 +1217,16 @@
     }
   ],
   "constants": [
+    {
+      "name": "BENCH_SEED",
+      "type": "bytes",
+      "value": "[98, 101, 110, 99, 104]"
+    },
+    {
+      "name": "CHALLENGE_SEED",
+      "type": "bytes",
+      "value": "[99, 104, 97, 108, 108, 101, 110, 103, 101]"
+    },
     {
       "name": "ENTRY_SEED",
       "type": "bytes",

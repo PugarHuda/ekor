@@ -6,4 +6,6 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './bench'
+export * from './challenge'
 export * from './entry'

@@ -9,7 +9,7 @@ import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
 import { Attribution, Btn, C, Err, Form, Pct, T, TIER, TierTag, TokenLogo } from './ui'
 
-const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
+const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2, benchMaxCost: 12 }
 const FILTER = { all: 'All', fresh: 'Fresh', menengah: 'Mid', mapan: 'Established' } as const
 const age = (d: number) => (d < 1 ? 'Under a day old' : `${Math.round(d)} ${Math.round(d) === 1 ? 'day' : 'days'} old`)
 
@@ -64,7 +64,7 @@ export function Detail({ token }: { token: string }) {
 }
 
 // One runner on the card: tier silk on the left, name and form in the middle, salary on the right.
-function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: () => void }) {
+function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; benched?: boolean; onToggle: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <Pressable
@@ -84,7 +84,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
             <T f="display" style={{ fontSize: 24, lineHeight: 27 }} numberOfLines={1}>{c.symbol}</T>
             <View style={{ flexDirection: 'row', columnGap: 10 }}>
               <TierTag tier={c.tier} />
-              <T style={{ fontSize: 14, color: C.dim }}>{age(c.ageDays)}</T>
+              {benched ? <T f="bold" style={{ fontSize: 14, color: C.silk }}>On the bench</T> : <T style={{ fontSize: 14, color: C.dim }}>{age(c.ageDays)}</T>}
             </View>
           </View>
           <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
@@ -110,6 +110,7 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
   const { account, connect } = useMobileWallet()
   const send = useSponsoredTx()
   const [picks, setPicks] = useState<string[]>([])
+  const [bench, setBench] = useState<string | null>(null)
   const [captain, setCaptain] = useState(0)
   const [filter, setFilter] = useState<Tier | 'all'>('all')
   const byToken = useMemo(() => new Map((league?.universe ?? []).map((c) => [c.token, c])), [league?.universe])
@@ -118,7 +119,10 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
 
   const toggle = (t: string) => {
     const i = picks.indexOf(t)
-    if (i < 0) return picks.length < RULES.picks && setPicks([...picks, t])
+    if (t === bench) return setBench(null)
+    // A full team: a cheap token goes on the bench instead (it steps in if a pick gets rugged).
+    if (i < 0 && picks.length === RULES.picks) return (byToken.get(t)?.cost ?? 99) <= RULES.benchMaxCost && setBench(t)
+    if (i < 0) return setPicks([...picks, t])
     setPicks(picks.filter((x) => x !== t))
     if (i === captain) setCaptain(0)
     else if (i < captain) setCaptain(captain - 1)
@@ -127,7 +131,7 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
   const enter = useMutation({
     mutationFn: async () => {
       const acc = account ?? (await connect())
-      const { tx } = await api.enterTx(league!.id, { player: acc.address, picks, captain }, k)
+      const { tx } = await api.enterTx(league!.id, { player: acc.address, picks, captain, bench: bench ?? undefined }, k)
       await send(tx)
       await api.sync(league!.id, k)
       await setFollowed({ leagueId: league!.id, player: acc.address, k })
@@ -136,7 +140,7 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
     },
     onSuccess: onEntered,
   })
-  return { league, picks, sel, spent, captain, setCaptain, filter, setFilter, toggle, enter, why: problem(sel) }
+  return { league, picks, sel, spent, captain, setCaptain, filter, setFilter, toggle, enter, why: problem(sel), bench: bench ? byToken.get(bench) ?? null : null }
 }
 type DraftState = ReturnType<typeof useDraft>
 
@@ -172,7 +176,7 @@ export function DraftList({ d }: { d: DraftState }) {
         <T style={{ fontSize: 14, color: C.dim }}>{list.length} tokens in the draft pool</T>
         <T style={{ fontSize: 14, color: C.dim }}>Salary, 24h change</T>
       </View>
-      {list.map((c) => <CardRow key={c.token} c={c} picked={d.picks.includes(c.token)} onToggle={() => d.toggle(c.token)} />)}
+      {list.map((c) => <CardRow key={c.token} c={c} picked={d.picks.includes(c.token)} benched={d.bench?.token === c.token} onToggle={() => d.toggle(c.token)} />)}
     </View>
   )
 }
@@ -218,7 +222,13 @@ export function DraftBar({ d }: { d: DraftState }) {
           )
         })}
       </View>
-      <T style={{ fontSize: 14, color: C.dim, marginBottom: 10 }}>Tap a pick to make it your captain. The captain scores double.</T>
+      <T style={{ fontSize: 14, color: C.dim, marginBottom: 10 }}>
+        {d.bench
+          ? `Bench: ${d.bench.symbol}. It steps in if one of your picks gets rugged. Tap it again to remove it.`
+          : d.picks.length === RULES.picks
+            ? `Tap a pick to make it captain (scores double). Optional: tap a token with salary ${RULES.benchMaxCost} or less to put it on the bench.`
+            : 'Tap a pick to make it your captain. The captain scores double.'}
+      </T>
       <Btn label={d.why ?? 'Lock team & enter'} onPress={() => d.enter.mutate()} busy={d.enter.isPending} disabled={!!d.why} />
       <T style={{ fontSize: 13, color: C.mute, textAlign: 'center', marginTop: 6 }}>Your picks are written to Solana. Ekor pays the network fee.</T>
       <Err e={d.enter.error} />

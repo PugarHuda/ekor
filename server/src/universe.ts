@@ -11,7 +11,7 @@ const EXCLUDE = new Set([
 ])
 const DAY = 86_400_000
 
-export const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
+export const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2, benchMaxCost: 12 }
 
 // form: daily price change in % for the last days before the league opened, oldest first (racecard form figures).
 export type Card = { token: string; symbol: string; name: string; image: string | null; tier: Tier; cost: number; price: number; liq: number; vol24: number; fdv: number; ageDays: number; pool: string; change24: number; form?: number[] }
@@ -52,6 +52,15 @@ export function buildUniverse(rows: PoolRow[], now = Date.now(), size = 60): Car
     }))
 }
 
+// The bench pick: a cheap token outside the team. Returns why it can't count, or null.
+export function checkBench(bench: string, picks: string[], universe: Card[]): string | null {
+  const c = universe.find((u) => u.token === bench)
+  if (!c) return 'bench token not in the draft pool'
+  if (picks.includes(bench)) return 'bench token is already in the team'
+  if (c.cost > RULES.benchMaxCost) return `bench pick must cost ${RULES.benchMaxCost} or less`
+  return null
+}
+
 // Returns the reason a lineup is invalid, or null. The app enforces the same rules;
 // the server re-checks because picks are just bytes onchain.
 export function checkLineup(picks: string[], captain: number, universe: Card[]): string | null {
@@ -70,9 +79,21 @@ export function checkLineup(picks: string[], captain: number, universe: Card[]):
 
 // The Ekor Index: a benchmark team, not an entry. The most liquid lineup the rules allow, captained by
 // its deepest pick. It is never ranked or paid; players see whether they beat it.
-export function indexTeam(universe: Card[]): { picks: string[]; captain: number } | null {
+export const indexTeam = (universe: Card[]) => searchTeam(universe, [...universe].sort((a, b) => b.liq - a.liq))
+
+// Quick pick for a Blink: a random legal lineup (shuffled order, same search).
+export function randomTeam(universe: Card[], rnd = Math.random) {
+  const order = [...universe]
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    ;[order[i], order[j]] = [order[j], order[i]]
+  }
+  return searchTeam(universe, order)
+}
+
+// Depth-first over `order`: the first complete legal lineup found.
+function searchTeam(universe: Card[], byLiq: Card[]): { picks: string[]; captain: number } | null {
   if (!universe.some((c) => c.tier === 'fresh')) return null
-  const byLiq = [...universe].sort((a, b) => b.liq - a.liq)
   const minCost = Math.min(...universe.map((c) => c.cost))
   const team: Card[] = []
   // Depth-first in liquidity order: the first complete lineup found is the most liquid one the rules allow.

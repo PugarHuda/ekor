@@ -37,12 +37,14 @@ import {
 } from '@solana/kit'
 import {
   getAccountMetaFactory,
+  getAddressFromResolvedInstructionAccount,
   type InstructionAccountInput,
   type InstructionAccountInputAddress,
   type InstructionSignerInput,
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from '@solana/kit/program-client-core'
+import { findChallengePda } from '../pdas'
 import { EKOR_PROGRAM_ADDRESS } from '../programs'
 
 export const CLAIM_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([62, 198, 214, 193, 213, 159, 108, 210])
@@ -60,6 +62,7 @@ export type ClaimInstruction<
   TAccountPlayerToken extends string | AccountMeta<string> = string,
   TAccountVault extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  TAccountChallenge extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -74,6 +77,7 @@ export type ClaimInstruction<
       TAccountPlayerToken extends string ? WritableAccount<TAccountPlayerToken> : TAccountPlayerToken,
       TAccountVault extends string ? WritableAccount<TAccountVault> : TAccountVault,
       TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram,
+      TAccountChallenge extends string ? ReadonlyAccount<TAccountChallenge> : TAccountChallenge,
       ...TRemainingAccounts,
     ]
   >
@@ -109,7 +113,7 @@ export function getClaimInstructionDataCodec(): Codec<ClaimInstructionDataArgs, 
   return combineCodec(getClaimInstructionDataEncoder(), getClaimInstructionDataDecoder())
 }
 
-export type ClaimInput<
+export type ClaimAsyncInput<
   TAccountPlayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountLeague extends InstructionAccountInput = InstructionAccountInput,
   TAccountEntry extends InstructionAccountInput = InstructionAccountInput,
@@ -117,6 +121,7 @@ export type ClaimInput<
   TAccountPlayerToken extends InstructionAccountInput = InstructionAccountInput,
   TAccountVault extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput = InstructionAccountInput,
 > = {
   player: TAccountPlayer
   league: TAccountLeague
@@ -125,11 +130,12 @@ export type ClaimInput<
   playerToken: TAccountPlayerToken
   vault: TAccountVault
   tokenProgram?: TAccountTokenProgram
+  challenge?: TAccountChallenge
   amount: ClaimInstructionDataArgs['amount']
   proof: ClaimInstructionDataArgs['proof']
 }
 
-export function getClaimInstruction<
+export async function getClaimInstructionAsync<
   TAccountPlayer extends InstructionSignerInput,
   TAccountLeague extends InstructionAccountInput,
   TAccountEntry extends InstructionAccountInput,
@@ -137,27 +143,32 @@ export function getClaimInstruction<
   TAccountPlayerToken extends InstructionAccountInput,
   TAccountVault extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput,
   TProgramAddress extends Address = typeof EKOR_PROGRAM_ADDRESS,
 >(
-  input: ClaimInput<
+  input: ClaimAsyncInput<
     TAccountPlayer,
     TAccountLeague,
     TAccountEntry,
     TAccountMint,
     TAccountPlayerToken,
     TAccountVault,
-    TAccountTokenProgram
+    TAccountTokenProgram,
+    TAccountChallenge
   >,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
-): ClaimInstruction<
-  TProgramAddress,
-  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
-  ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
-  ResolvedInstructionAccountMeta<TAccountEntry, InstructionAccountInputAddress<TAccountEntry>>,
-  ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
-  ResolvedInstructionAccountMeta<TAccountPlayerToken, InstructionAccountInputAddress<TAccountPlayerToken>>,
-  ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
-  ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>
+): Promise<
+  ClaimInstruction<
+    TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+    ResolvedInstructionAccountMeta<TAccountEntry, InstructionAccountInputAddress<TAccountEntry>>,
+    ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+    ResolvedInstructionAccountMeta<TAccountPlayerToken, InstructionAccountInputAddress<TAccountPlayerToken>>,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+  >
 > {
   // Program address.
   const programAddressInput = config?.programAddress ?? EKOR_PROGRAM_ADDRESS
@@ -175,6 +186,123 @@ export function getClaimInstruction<
     playerToken: { value: input.playerToken ?? null, isSigner: false, isWritable: true },
     vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    challenge: { value: input.challenge ?? null, isSigner: false, isWritable: false },
+  }
+  const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>
+
+  // Original args.
+  const args = { ...input }
+
+  // Resolve default values.
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' as Address<'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'>
+  }
+  if (!accounts.challenge.value) {
+    accounts.challenge.value = await findChallengePda(
+      { league: getAddressFromResolvedInstructionAccount('league', accounts.league.value) },
+      { programAddress },
+    )
+  }
+
+  return Object.freeze({
+    accounts: [
+      getAccountMeta('player', accounts.player),
+      getAccountMeta('league', accounts.league),
+      getAccountMeta('entry', accounts.entry),
+      getAccountMeta('mint', accounts.mint),
+      getAccountMeta('playerToken', accounts.playerToken),
+      getAccountMeta('vault', accounts.vault),
+      getAccountMeta('tokenProgram', accounts.tokenProgram),
+      getAccountMeta('challenge', accounts.challenge),
+    ],
+    data: getClaimInstructionDataEncoder().encode(args as ClaimInstructionDataArgs),
+    programAddress,
+  } as ClaimInstruction<
+    TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+    ResolvedInstructionAccountMeta<TAccountEntry, InstructionAccountInputAddress<TAccountEntry>>,
+    ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+    ResolvedInstructionAccountMeta<TAccountPlayerToken, InstructionAccountInputAddress<TAccountPlayerToken>>,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+  >)
+}
+
+export type ClaimInput<
+  TAccountPlayer extends InstructionSignerInput = InstructionSignerInput,
+  TAccountLeague extends InstructionAccountInput = InstructionAccountInput,
+  TAccountEntry extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput = InstructionAccountInput,
+  TAccountPlayerToken extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput = InstructionAccountInput,
+> = {
+  player: TAccountPlayer
+  league: TAccountLeague
+  entry: TAccountEntry
+  mint: TAccountMint
+  playerToken: TAccountPlayerToken
+  vault: TAccountVault
+  tokenProgram?: TAccountTokenProgram
+  challenge: TAccountChallenge
+  amount: ClaimInstructionDataArgs['amount']
+  proof: ClaimInstructionDataArgs['proof']
+}
+
+export function getClaimInstruction<
+  TAccountPlayer extends InstructionSignerInput,
+  TAccountLeague extends InstructionAccountInput,
+  TAccountEntry extends InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput,
+  TAccountPlayerToken extends InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput,
+  TProgramAddress extends Address = typeof EKOR_PROGRAM_ADDRESS,
+>(
+  input: ClaimInput<
+    TAccountPlayer,
+    TAccountLeague,
+    TAccountEntry,
+    TAccountMint,
+    TAccountPlayerToken,
+    TAccountVault,
+    TAccountTokenProgram,
+    TAccountChallenge
+  >,
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
+): ClaimInstruction<
+  TProgramAddress,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+  ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+  ResolvedInstructionAccountMeta<TAccountEntry, InstructionAccountInputAddress<TAccountEntry>>,
+  ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+  ResolvedInstructionAccountMeta<TAccountPlayerToken, InstructionAccountInputAddress<TAccountPlayerToken>>,
+  ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+  ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>,
+  ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+> {
+  // Program address.
+  const programAddressInput = config?.programAddress ?? EKOR_PROGRAM_ADDRESS
+  const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address
+
+  // Account meta helper.
+  const getAccountMeta = getAccountMetaFactory(programAddress, 'programId')
+
+  // Original accounts.
+  const originalAccounts = {
+    player: { value: input.player ?? null, isSigner: true, isWritable: false },
+    league: { value: input.league ?? null, isSigner: false, isWritable: false },
+    entry: { value: input.entry ?? null, isSigner: false, isWritable: true },
+    mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
+    playerToken: { value: input.playerToken ?? null, isSigner: false, isWritable: true },
+    vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    challenge: { value: input.challenge ?? null, isSigner: false, isWritable: false },
   }
   const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>
 
@@ -196,6 +324,7 @@ export function getClaimInstruction<
       getAccountMeta('playerToken', accounts.playerToken),
       getAccountMeta('vault', accounts.vault),
       getAccountMeta('tokenProgram', accounts.tokenProgram),
+      getAccountMeta('challenge', accounts.challenge),
     ],
     data: getClaimInstructionDataEncoder().encode(args as ClaimInstructionDataArgs),
     programAddress,
@@ -207,7 +336,8 @@ export function getClaimInstruction<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountPlayerToken, InstructionAccountInputAddress<TAccountPlayerToken>>,
     ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
-    ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>
+    ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
   >)
 }
 
@@ -224,6 +354,7 @@ export type ParsedClaimInstruction<
     playerToken: TAccountMetas[4]
     vault: TAccountMetas[5]
     tokenProgram: TAccountMetas[6]
+    challenge: TAccountMetas[7]
   }
   data: ClaimInstructionData
 }
@@ -231,10 +362,10 @@ export type ParsedClaimInstruction<
 export function parseClaimInstruction<TProgram extends string, TAccountMetas extends readonly AccountMeta[]>(
   instruction: Instruction<TProgram> & InstructionWithAccounts<TAccountMetas> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedClaimInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 7) {
+  if (instruction.accounts.length < 8) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 7,
+      expectedAccountMetas: 8,
     })
   }
   let accountIndex = 0
@@ -253,6 +384,7 @@ export function parseClaimInstruction<TProgram extends string, TAccountMetas ext
       playerToken: getNextAccount(),
       vault: getNextAccount(),
       tokenProgram: getNextAccount(),
+      challenge: getNextAccount(),
     },
     data: getClaimInstructionDataDecoder().decode(instruction.data),
   }

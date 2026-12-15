@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildUniverse, checkLineup, costOf, indexTeam, tierOf } from './universe.ts'
+import { buildUniverse, checkLineup, costOf, indexTeam, randomTeam, tierOf } from './universe.ts'
 
 const now = Date.parse('2026-12-14T00:00:00Z')
 const row = (token: string, o: Partial<{ liq: number; vol24: number; fdv: number; ageDays: number }> = {}) => ({
@@ -52,4 +52,17 @@ test('the Ekor Index is a valid lineup of the deepest pools', () => {
   assert.equal(checkLineup(idx.picks, idx.captain, u), null)
   assert.ok(u.find((c) => c.token === idx.picks[0])!.liq >= u.find((c) => c.token === idx.picks[4])!.liq)
   assert.equal(indexTeam(u.filter((c) => c.tier !== 'fresh')), null)
+})
+
+test('quick picks are legal lineups', () => {
+  const u = buildUniverse(
+    Array.from({ length: 20 }, (_, i) => row('t' + i, { liq: 40_000 * 1.6 ** i, ageDays: i % 7 === 0 ? 2 : 30, fdv: i > 15 ? 80e6 : 5e6 })),
+    now,
+  )
+  let seed = 1
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let k = 0; k < 20; k++) {
+    const t = randomTeam(u, rnd)!
+    assert.equal(checkLineup(t.picks, t.captain, u), null)
+  }
 })

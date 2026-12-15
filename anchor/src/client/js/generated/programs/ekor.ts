@@ -35,41 +35,90 @@ import {
   type SelfFetchFunctions,
   type SelfPlanAndSendFunctions,
 } from '@solana/kit/program-client-core'
-import { getEntryCodec, getLeagueCodec, type Entry, type EntryArgs, type League, type LeagueArgs } from '../accounts'
 import {
-  getClaimInstruction,
+  getBenchCodec,
+  getChallengeCodec,
+  getEntryCodec,
+  getLeagueCodec,
+  type Bench,
+  type BenchArgs,
+  type Challenge,
+  type ChallengeArgs,
+  type Entry,
+  type EntryArgs,
+  type League,
+  type LeagueArgs,
+} from '../accounts'
+import {
+  getClaimInstructionAsync,
   getCreateLeagueInstructionAsync,
   getEnterInstructionAsync,
+  getExpireChallengeInstructionAsync,
   getFundInstruction,
+  getOpenChallengeInstructionAsync,
+  getResolveChallengeInstructionAsync,
+  getSetBenchInstructionAsync,
   getSettleInstruction,
   parseClaimInstruction,
   parseCreateLeagueInstruction,
   parseEnterInstruction,
+  parseExpireChallengeInstruction,
   parseFundInstruction,
+  parseOpenChallengeInstruction,
+  parseResolveChallengeInstruction,
+  parseSetBenchInstruction,
   parseSettleInstruction,
-  type ClaimInput,
+  type ClaimAsyncInput,
   type CreateLeagueAsyncInput,
   type EnterAsyncInput,
+  type ExpireChallengeAsyncInput,
   type FundInput,
+  type OpenChallengeAsyncInput,
   type ParsedClaimInstruction,
   type ParsedCreateLeagueInstruction,
   type ParsedEnterInstruction,
+  type ParsedExpireChallengeInstruction,
   type ParsedFundInstruction,
+  type ParsedOpenChallengeInstruction,
+  type ParsedResolveChallengeInstruction,
+  type ParsedSetBenchInstruction,
   type ParsedSettleInstruction,
+  type ResolveChallengeAsyncInput,
+  type SetBenchAsyncInput,
   type SettleInput,
 } from '../instructions'
-import { findEntryPda } from '../pdas'
+import { findBenchPda, findChallengePda, findEntryPda } from '../pdas'
 
 export const EKOR_PROGRAM_ADDRESS =
   '8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c' as Address<'8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c'>
 
 export enum EkorAccount {
+  Bench,
+  Challenge,
   Entry,
   League,
 }
 
 export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | ReadonlyUint8Array): EkorAccount {
   const data = 'data' in account ? account.data : account
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([186, 90, 238, 39, 87, 3, 95, 166])),
+      0,
+    )
+  ) {
+    return EkorAccount.Bench
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([119, 250, 161, 121, 119, 81, 22, 208])),
+      0,
+    )
+  ) {
+    return EkorAccount.Challenge
+  }
   if (
     containsBytes(
       data,
@@ -98,7 +147,11 @@ export enum EkorInstruction {
   Claim,
   CreateLeague,
   Enter,
+  ExpireChallenge,
   Fund,
+  OpenChallenge,
+  ResolveChallenge,
+  SetBench,
   Settle,
 }
 
@@ -136,11 +189,47 @@ export function identifyEkorInstruction(
   if (
     containsBytes(
       data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([73, 82, 20, 227, 216, 66, 58, 41])),
+      0,
+    )
+  ) {
+    return EkorInstruction.ExpireChallenge
+  }
+  if (
+    containsBytes(
+      data,
       fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([218, 188, 111, 221, 152, 113, 174, 7])),
       0,
     )
   ) {
     return EkorInstruction.Fund
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([56, 176, 3, 12, 28, 205, 10, 5])),
+      0,
+    )
+  ) {
+    return EkorInstruction.OpenChallenge
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([81, 191, 124, 119, 131, 248, 157, 109])),
+      0,
+    )
+  ) {
+    return EkorInstruction.ResolveChallenge
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([126, 106, 144, 196, 10, 198, 215, 199])),
+      0,
+    )
+  ) {
+    return EkorInstruction.SetBench
   }
   if (
     containsBytes(
@@ -161,7 +250,11 @@ export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPt
   | ({ instructionType: EkorInstruction.Claim } & ParsedClaimInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.CreateLeague } & ParsedCreateLeagueInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Enter } & ParsedEnterInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.ExpireChallenge } & ParsedExpireChallengeInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Fund } & ParsedFundInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.OpenChallenge } & ParsedOpenChallengeInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.ResolveChallenge } & ParsedResolveChallengeInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.SetBench } & ParsedSetBenchInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Settle } & ParsedSettleInstruction<TProgram>)
 
 export function parseEkorInstruction<TProgram extends string>(
@@ -181,9 +274,25 @@ export function parseEkorInstruction<TProgram extends string>(
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.Enter, ...parseEnterInstruction(instruction) }
     }
+    case EkorInstruction.ExpireChallenge: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.ExpireChallenge, ...parseExpireChallengeInstruction(instruction) }
+    }
     case EkorInstruction.Fund: {
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.Fund, ...parseFundInstruction(instruction) }
+    }
+    case EkorInstruction.OpenChallenge: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.OpenChallenge, ...parseOpenChallengeInstruction(instruction) }
+    }
+    case EkorInstruction.ResolveChallenge: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.ResolveChallenge, ...parseResolveChallengeInstruction(instruction) }
+    }
+    case EkorInstruction.SetBench: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.SetBench, ...parseSetBenchInstruction(instruction) }
     }
     case EkorInstruction.Settle: {
       assertIsInstructionWithAccounts(instruction)
@@ -207,15 +316,17 @@ export type EkorPlugin = {
 }
 
 export type EkorPluginAccounts = {
+  bench: ReturnType<typeof getBenchCodec> & SelfFetchFunctions<BenchArgs, Bench>
+  challenge: ReturnType<typeof getChallengeCodec> & SelfFetchFunctions<ChallengeArgs, Challenge>
   entry: ReturnType<typeof getEntryCodec> & SelfFetchFunctions<EntryArgs, Entry>
   league: ReturnType<typeof getLeagueCodec> & SelfFetchFunctions<LeagueArgs, League>
 }
 
 export type EkorPluginInstructions = {
   claim: (
-    input: ClaimInput,
+    input: ClaimAsyncInput,
     config?: { programAddress?: Address | HasAddress },
-  ) => ReturnType<typeof getClaimInstruction> & SelfPlanAndSendFunctions
+  ) => ReturnType<typeof getClaimInstructionAsync> & SelfPlanAndSendFunctions
   createLeague: (
     input: CreateLeagueAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -224,17 +335,37 @@ export type EkorPluginInstructions = {
     input: MakeOptional<EnterAsyncInput, 'payer'>,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getEnterInstructionAsync> & SelfPlanAndSendFunctions
+  expireChallenge: (
+    input: ExpireChallengeAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getExpireChallengeInstructionAsync> & SelfPlanAndSendFunctions
   fund: (
     input: FundInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getFundInstruction> & SelfPlanAndSendFunctions
+  openChallenge: (
+    input: MakeOptional<OpenChallengeAsyncInput, 'payer'>,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getOpenChallengeInstructionAsync> & SelfPlanAndSendFunctions
+  resolveChallenge: (
+    input: ResolveChallengeAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getResolveChallengeInstructionAsync> & SelfPlanAndSendFunctions
+  setBench: (
+    input: MakeOptional<SetBenchAsyncInput, 'payer'>,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetBenchInstructionAsync> & SelfPlanAndSendFunctions
   settle: (
     input: SettleInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSettleInstruction> & SelfPlanAndSendFunctions
 }
 
-export type EkorPluginPdas = { entry: typeof findEntryPda }
+export type EkorPluginPdas = {
+  challenge: typeof findChallengePda
+  entry: typeof findEntryPda
+  bench: typeof findBenchPda
+}
 
 export type EkorPluginRequirements = ClientWithRpc<GetAccountInfoApi & GetMultipleAccountsApi> &
   ClientWithPayer &
@@ -246,6 +377,8 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
     return extendClient(client, {
       ekor: <EkorPlugin>{
         accounts: {
+          bench: addSelfFetchFunctions(client, getBenchCodec()),
+          challenge: addSelfFetchFunctions(client, getChallengeCodec()),
           entry: addSelfFetchFunctions(client, getEntryCodec()),
           league: addSelfFetchFunctions(client, getLeagueCodec()),
         },
@@ -253,7 +386,7 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
           claim: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
-              getClaimInstruction(input, {
+              getClaimInstructionAsync(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -272,10 +405,40 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          expireChallenge: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getExpireChallengeInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           fund: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getFundInstruction(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress }),
+            ),
+          openChallenge: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getOpenChallengeInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
+          resolveChallenge: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getResolveChallengeInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setBench: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetBenchInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
             ),
           settle: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -286,8 +449,12 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             ),
         },
         pdas: {
+          challenge: (seeds, pdaConfig) =>
+            findChallengePda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           entry: (seeds, pdaConfig) =>
             findEntryPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          bench: (seeds, pdaConfig) =>
+            findBenchPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
         },
         identifyAccount: identifyEkorAccount,
         identifyInstruction: identifyEkorInstruction,

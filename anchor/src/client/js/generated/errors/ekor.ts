@@ -45,13 +45,36 @@ export const EKOR_ERROR__ALREADY_CLAIMED = 0x177c // 6012
 export const EKOR_ERROR__BAD_PROOF = 0x177d // 6013
 /** ProofTooLong: Proof is too long */
 export const EKOR_ERROR__PROOF_TOO_LONG = 0x177e // 6014
+/** NotInDisputeWindow: Results can only be challenged inside the dispute window */
+export const EKOR_ERROR__NOT_IN_DISPUTE_WINDOW = 0x177f // 6015
+/** ChallengeOpen: A challenge of these results is still open */
+export const EKOR_ERROR__CHALLENGE_OPEN = 0x1780 // 6016
+/** AlreadyResolved: This challenge is already resolved */
+export const EKOR_ERROR__ALREADY_RESOLVED = 0x1781 // 6017
+/** BenchInPicks: The bench pick must be a token that is not already in the team */
+export const EKOR_ERROR__BENCH_IN_PICKS = 0x1782 // 6018
+/** BondOverflow: Bond amount overflows */
+export const EKOR_ERROR__BOND_OVERFLOW = 0x1783 // 6019
+/** SelfChallenge: The oracle can't challenge its own results */
+export const EKOR_ERROR__SELF_CHALLENGE = 0x1784 // 6020
+/** ResolveTooLate: The oracle's time to answer this challenge is over */
+export const EKOR_ERROR__RESOLVE_TOO_LATE = 0x1785 // 6021
+/** ResolveNotDue: The oracle still has time to answer this challenge */
+export const EKOR_ERROR__RESOLVE_NOT_DUE = 0x1786 // 6022
+/** CorrectionTooLate: Too late to correct these results; they stand */
+export const EKOR_ERROR__CORRECTION_TOO_LATE = 0x1787 // 6023
 
 export type EkorError =
   | typeof EKOR_ERROR__ALREADY_CLAIMED
+  | typeof EKOR_ERROR__ALREADY_RESOLVED
   | typeof EKOR_ERROR__BAD_CAPTAIN
   | typeof EKOR_ERROR__BAD_IDENTITY
   | typeof EKOR_ERROR__BAD_PROOF
   | typeof EKOR_ERROR__BAD_SCHEDULE
+  | typeof EKOR_ERROR__BENCH_IN_PICKS
+  | typeof EKOR_ERROR__BOND_OVERFLOW
+  | typeof EKOR_ERROR__CHALLENGE_OPEN
+  | typeof EKOR_ERROR__CORRECTION_TOO_LATE
   | typeof EKOR_ERROR__DUPLICATE_PICK
   | typeof EKOR_ERROR__INVALID_SGT
   | typeof EKOR_ERROR__LEAGUE_FULL
@@ -59,7 +82,11 @@ export type EkorError =
   | typeof EKOR_ERROR__MISSING_TOKEN_ACCOUNT
   | typeof EKOR_ERROR__NOT_ENDED
   | typeof EKOR_ERROR__NOT_FINAL
+  | typeof EKOR_ERROR__NOT_IN_DISPUTE_WINDOW
   | typeof EKOR_ERROR__PROOF_TOO_LONG
+  | typeof EKOR_ERROR__RESOLVE_NOT_DUE
+  | typeof EKOR_ERROR__RESOLVE_TOO_LATE
+  | typeof EKOR_ERROR__SELF_CHALLENGE
   | typeof EKOR_ERROR__SETTLEMENT_FINAL
   | typeof EKOR_ERROR__SGT_REQUIRED
 
@@ -67,10 +94,15 @@ let ekorErrorMessages: Record<EkorError, string> | undefined
 if (process.env['NODE_ENV'] !== 'production') {
   ekorErrorMessages = {
     [EKOR_ERROR__ALREADY_CLAIMED]: `Already claimed`,
+    [EKOR_ERROR__ALREADY_RESOLVED]: `This challenge is already resolved`,
     [EKOR_ERROR__BAD_CAPTAIN]: `Captain must be one of the five picks`,
     [EKOR_ERROR__BAD_IDENTITY]: `Entry identity must be the player when no SGT is required`,
     [EKOR_ERROR__BAD_PROOF]: `Merkle proof does not match the posted results`,
     [EKOR_ERROR__BAD_SCHEDULE]: `League times must satisfy now < lock < end`,
+    [EKOR_ERROR__BENCH_IN_PICKS]: `The bench pick must be a token that is not already in the team`,
+    [EKOR_ERROR__BOND_OVERFLOW]: `Bond amount overflows`,
+    [EKOR_ERROR__CHALLENGE_OPEN]: `A challenge of these results is still open`,
+    [EKOR_ERROR__CORRECTION_TOO_LATE]: `Too late to correct these results; they stand`,
     [EKOR_ERROR__DUPLICATE_PICK]: `Picks must be five different tokens`,
     [EKOR_ERROR__INVALID_SGT]: `Not a valid Seeker Genesis Token held by this player`,
     [EKOR_ERROR__LEAGUE_FULL]: `The league is full`,
@@ -78,7 +110,11 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__MISSING_TOKEN_ACCOUNT]: `A token account is needed to pay the entry fee`,
     [EKOR_ERROR__NOT_ENDED]: `The league has not ended yet`,
     [EKOR_ERROR__NOT_FINAL]: `Results are not final yet`,
+    [EKOR_ERROR__NOT_IN_DISPUTE_WINDOW]: `Results can only be challenged inside the dispute window`,
     [EKOR_ERROR__PROOF_TOO_LONG]: `Proof is too long`,
+    [EKOR_ERROR__RESOLVE_NOT_DUE]: `The oracle still has time to answer this challenge`,
+    [EKOR_ERROR__RESOLVE_TOO_LATE]: `The oracle's time to answer this challenge is over`,
+    [EKOR_ERROR__SELF_CHALLENGE]: `The oracle can't challenge its own results`,
     [EKOR_ERROR__SETTLEMENT_FINAL]: `The dispute window has closed; results are final`,
     [EKOR_ERROR__SGT_REQUIRED]: `This league needs a Seeker Genesis Token`,
   }

@@ -1,10 +1,10 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, type Address } from '@solana/kit'
 import { q, type Format, type LeagueRow } from './db.ts'
 import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
-import { buildUniverse, checkLineup, RULES, type Card } from './universe.ts'
+import { buildUniverse, checkBench, checkLineup, randomTeam, RULES, type Card } from './universe.ts'
 import { board, END_WINDOW, radar, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
 import { cardPng, type CardData } from './card.ts'
@@ -58,17 +58,18 @@ app.post('/leagues', async (c) => {
   if (recent.some((l) => l.creator === creator)) return c.json({ error: 'one new league per wallet per day' }, 429)
   if (recent.length >= 40) return c.json({ error: 'Ekor has opened enough leagues today. Try again tomorrow.' }, 429)
   // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
+  const ip = c.req.header('x-real-ip') ?? 'local' // set by Vercel's edge, not by the client
   const createPrivate = async () => {
+    const mine = (createdBy.get(ip) ?? []).filter((t) => t > Date.now() - 86_400_000)
+    if (mine.length >= 3) throw new Error('three new leagues per day from one network')
+    createdBy.set(ip, [...mine, Date.now()])
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
     if (recent.some((l) => l.creator === creator) || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
     return openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT, maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
   }
   try {
-    const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() ?? 'local'
-    if ((createdBy.get(ip) ?? []).filter((t) => t > Date.now() - 86_400_000).length >= 3) return c.json({ error: 'three new leagues per day from one network' }, 429)
     const l = await (creating = creating.catch(() => null).then(createPrivate)) as LeagueRow
-    createdBy.set(ip, [...(createdBy.get(ip) ?? []), Date.now()])
     return c.json({ ...(await view(l)), invite: l.invite })
   } catch (e: any) {
     return c.json({ error: e.message }, 503)
@@ -97,7 +98,13 @@ app.get('/players/:addr', async (c) => {
 app.get('/leagues/:id', async (c) => {
   const l = (await leagueOf(c))
   const pot = l.address ? (await chain.pot(address(l.address)).catch(() => 0n)).toString() : '0'
-  return c.json({ ...(await view(l)), pot, universe: JSON.parse(l.universe) as Card[] })
+  // Dispute state for settled leagues: when the window closes and whether a challenge is open.
+  let dispute = null
+  if (l.address && (await q.result(l.id))) {
+    const [acc, challenge] = await Promise.all([chain.leagueAccount(address(l.address)), chain.challengeOf(address(l.address))])
+    dispute = { until: (Number(acc.data.settledAt) + Number(acc.data.disputeSecs)) * 1000, challenge }
+  }
+  return c.json({ ...(await view(l)), pot, universe: JSON.parse(l.universe) as Card[], dispute })
 })
 app.get('/leagues/:id/board', async (c) => {
   const l = await leagueOf(c)
@@ -218,13 +225,14 @@ app.get('/sgt/:owner', async (c) => {
 // Gasless transactions: the server builds and co-signs, the wallet adds the player's signature.
 app.post('/leagues/:id/enter-tx', async (c) => {
   const l = (await leagueOf(c))
-  const { player, picks, captain } = await c.req.json<{ player: string; picks: string[]; captain: number }>()
+  const { player, picks, captain, bench } = await c.req.json<{ player: string; picks: string[]; captain: number; bench?: string }>()
   if ((await status(l)) !== 'open') return c.json({ error: 'league is locked' }, 400)
-  const invalid = checkLineup(picks, captain, JSON.parse(l.universe))
+  const invalid = checkLineup(picks, captain, JSON.parse(l.universe)) ?? (bench ? checkBench(bench, picks, JSON.parse(l.universe)) : null)
   if (invalid) return c.json({ error: invalid }, 400)
   // ponytail: no per-wallet sponsorship budget. The drain is capped by max_entries per league (rent ~0.002 SOL
   // each); mainnet leagues require an SGT, one entry per Seeker. Add a signed-nonce + per-IP budget if abused.
-  const tx = await chain.enterTx(address(l.address!), address(player), picks.map((p) => address(p)), captain)
+  const tx = await chain.enterTx(address(l.address!), address(player), picks.map((p) => address(p)), captain, bench ? address(bench) : undefined)
+  if (l.private) await q.invite(l.id, player)
   return c.json({ tx })
 })
 app.post('/leagues/:id/claim-tx', async (c) => {
@@ -239,6 +247,71 @@ app.post('/leagues/:id/claim-tx', async (c) => {
   if (Buffer.from(rebuilt.root).toString('hex') !== r.root) return c.json({ error: 'results do not match the onchain root' }, 500)
   const proof = rebuilt.proof(entry)
   return c.json({ tx: await chain.claimTx(address(l.address!), address(entry), address(player), BigInt(w.amount), proof), amount: w.amount })
+})
+
+// Dispute posted results: a sponsored transaction that moves the bond from the player's wallet into the vault.
+// The written reason is hashed onchain and kept here so the oracle (and anyone) can read it.
+app.post('/leagues/:id/challenge-tx', async (c) => {
+  const l = await leagueOf(c)
+  const { player, reason } = await c.req.json<{ player: string; reason: string }>()
+  const text = String(reason ?? '').trim().slice(0, 500)
+  if (text.length < 10) return c.json({ error: 'say in a sentence what looks wrong' }, 400)
+  if (!(await q.result(l.id))) return c.json({ error: 'not settled yet' }, 400)
+  const hash = new Uint8Array(createHash('sha256').update(text).digest())
+  await q.addChallengeReason(l.id, player, text)
+  return c.json({ tx: await chain.challengeTx(address(l.address!), address(player), hash) })
+})
+
+// Solana Actions (Blinks): enter a public weekly league from a link on X, with a quick pick or five tickers.
+// Same sponsored enter transaction as the app; the wallet adds the player's signature.
+const DEVNET = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
+const actionHeaders = { 'X-Action-Version': '2.4', 'X-Blockchain-Ids': DEVNET }
+app.use('/actions/*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization', 'Content-Encoding', 'Accept-Encoding', 'X-Action-Version', 'X-Blockchain-Ids'], exposeHeaders: ['X-Action-Version', 'X-Blockchain-Ids'] }))
+app.get('/actions.json', (c) => c.json({ rules: [{ pathPattern: '/actions/**', apiPath: '/actions/**' }] }))
+app.get('/actions/league/:id', async (c) => {
+  const l = await mustLeague(c.req.param('id'))
+  const open = (await status(l)) === 'open'
+  return c.json({
+    type: 'action',
+    icon: 'https://raw.githubusercontent.com/PugarHuda/ekor/main/store/icon-512.png',
+    title: `${l.name} on Ekor`,
+    description: `Draft five long-tail Solana tokens; the ones still standing after the week win. Closes in ${Math.max(0, Math.round((l.lock_ts - Date.now()) / 3_600_000))}h. Powered by CoinGecko API.`,
+    label: 'Enter',
+    disabled: !open,
+    error: open ? undefined : { message: 'The draft for this league has closed.' },
+    links: {
+      actions: [
+        { type: 'transaction', label: 'Quick pick', href: `/actions/league/${l.id}?pick=quick` },
+        { type: 'transaction', label: 'Enter with my five', href: `/actions/league/${l.id}?tickers={tickers}`, parameters: [{ name: 'tickers', label: 'Five tickers, first is captain (e.g. FIONA, ZEC, ...)', required: true }] },
+      ],
+    },
+  }, 200, actionHeaders)
+})
+app.post('/actions/league/:id', async (c) => {
+  const l = await mustLeague(c.req.param('id'))
+  const fail = (message: string) => c.json({ message }, 400, actionHeaders)
+  if ((await status(l)) !== 'open') return fail('The draft for this league has closed.')
+  let player: string
+  try {
+    player = address(String((await c.req.json<{ account?: string }>()).account))
+  } catch {
+    return fail('No wallet account in the request.')
+  }
+  const universe: Card[] = JSON.parse(l.universe)
+  let team: { picks: string[]; captain: number } | null
+  const tickers = c.req.query('tickers')
+  if (tickers) {
+    const bySymbol = new Map(universe.map((u) => [u.symbol.toUpperCase(), u.token]))
+    const picks = tickers.split(/[\s,]+/).filter(Boolean).map((t) => bySymbol.get(t.toUpperCase().replace(/^\$/, '')) ?? `?${t}`)
+    const unknown = picks.filter((p) => p.startsWith('?'))
+    if (unknown.length) return fail(`Not in this week's draft pool: ${unknown.map((u) => u.slice(1)).join(', ')}`)
+    team = { picks, captain: 0 }
+  } else team = randomTeam(universe)
+  const invalid = team ? checkLineup(team.picks, team.captain, universe) : 'no legal team in this pool'
+  if (invalid) return fail(`That team doesn't work: ${invalid}.`)
+  const symbols = team!.picks.map((p) => universe.find((u) => u.token === p)!.symbol).join(', ')
+  const transaction = await chain.enterTx(address(l.address!), address(player), team!.picks.map((p) => address(p)), team!.captain)
+  return c.json({ type: 'transaction', transaction, message: `Entered ${l.name} with ${symbols} (captain ${symbols.split(', ')[0]}). Open Ekor to follow your team.` }, 200, actionHeaders)
 })
 
 // Called by the app right after a successful enter, so the board updates before the next sync.
@@ -314,8 +387,13 @@ export async function snapshot() {
 
 async function syncEntries(l: LeagueRow) {
   if (!l.address) return
+  // A private league's PDA is public onchain, so anyone could call `enter` directly. Only entries from players who
+  // came through the invite key count. ponytail: an oracle co-signature on enter would enforce this onchain.
+  const invited = l.private ? await q.invited(l.id) : null
+  const benches = await chain.benchesOf(address(l.address))
   for (const e of await chain.entriesOf(address(l.address)))
-    await q.upsertEntry({ league_id: l.id, entry: e.entry, player: e.player, picks: JSON.stringify(e.picks), captain: e.captain })
+    if (!invited || invited.has(e.player))
+      await q.upsertEntry({ league_id: l.id, entry: e.entry, player: e.player, picks: JSON.stringify(e.picks), captain: e.captain, bench: benches.get(e.entry) ?? null })
 }
 
 async function settleOne(l: LeagueRow, allowGaps = false) {
@@ -326,6 +404,15 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
   console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
 }
 
+// A challenge the oracle didn't answer in time: close it so claims go ahead (results stand, bond refunded).
+async function expireDue() {
+  for (const l of await q.leagues()) {
+    if (!l.address || !(await q.result(l.id))) continue
+    const ch = await chain.challengeOf(address(l.address))
+    if (ch && !ch.resolved && Date.now() >= ch.openedAt + 2 * 86_400_000) await chain.expireChallenge(address(l.address))
+  }
+}
+
 async function settleDue() {
   const now = Date.now()
   for (const l of await q.leagues()) {
@@ -334,6 +421,20 @@ async function settleDue() {
     await settleOne(l).catch((e) => console.error(`league ${l.id} not settled: ${e.message}`))
   }
 }
+
+// The oracle's answer to a challenge. Upheld: results are rebuilt now (after any fix to the data) and posted.
+app.post('/admin/leagues/:id/resolve', async (c) => {
+  const l = await mustLeague(c.req.param('id'), null, true)
+  const { upheld } = await c.req.json<{ upheld: boolean }>()
+  let root = new Uint8Array(32), hash = new Uint8Array(32)
+  if (upheld) {
+    const r = await results(l, await chain.pot(address(l.address!)), l.end_ts, true)
+    root = new Uint8Array(r.root)
+    hash = new Uint8Array(r.hash)
+    await q.replaceResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx: null })
+  }
+  return c.json({ tx: await chain.resolveChallenge(address(l.address!), !!upheld, root, hash) })
+})
 
 // Settles a league whose windows have gaps, after an admin has looked at them. The gaps are published with the results.
 app.post('/admin/leagues/:id/settle', async (c) => {
@@ -361,6 +462,7 @@ export async function tick() {
     for (const l of await q.leagues()) if ((await status(l)) !== 'settled') await syncEntries(l)
   })
   await step('settle', settleDue)
+  await step('challenges', expireDue)
   await step('rollover', rollover)
   return out
 }

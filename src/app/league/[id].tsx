@@ -1,15 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type Row, type TokenScore } from '../../lib/api'
+import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { rememberLeague } from '../../lib/store'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
-import { Attribution, C, Err, T } from '../../components/ui'
+import { Attribution, Btn, C, Err, T } from '../../components/ui'
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 
@@ -83,8 +83,54 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places }: { r:
           </T>
         ) : null}
         {open && r.tokens.length ? <Picks tokens={r.tokens} captain={r.captain} owned={owned} /> : null}
+        {open && r.bench ? (
+          <T style={{ fontSize: 14, color: r.bench.in ? C.silk : C.dim, marginLeft: 48, marginTop: 6 }}>
+            {r.bench.in ? `Bench ${r.bench.symbol} stepped in for ${r.tokens.find((t) => t.token === r.bench!.for)?.symbol ?? 'a rugged pick'}: ${r.bench.total.toFixed(1)} pts` : `Bench ${r.bench.symbol} wasn't needed`}
+          </T>
+        ) : null}
       </View>
     </Pressable>
+  )
+}
+
+// Results can be challenged until the dispute window closes: a written reason and a 10-token bond,
+// refunded if the oracle upholds it. Claims wait while a challenge is open.
+function Dispute({ id, k, d, onDone }: { id: number; k?: string; d: NonNullable<LeagueDetail['dispute']>; onDone: () => void }) {
+  const { account, connect } = useMobileWallet()
+  const send = useSponsoredTx()
+  const [reason, setReason] = useState('')
+  const [open, setOpen] = useState(false)
+  const go = useMutation({
+    mutationFn: async () => {
+      const acc = account ?? (await connect())
+      const { tx } = await api.challengeTx(id, { player: acc.address, reason }, k)
+      return send(tx)
+    },
+    onSuccess: onDone,
+  })
+  if (d.challenge && !d.challenge.resolved)
+    return <T f="semi" style={{ fontSize: 16, color: C.silk, marginBottom: 14 }}>These results are being challenged. Prizes wait for the oracle's answer, due within 2 days.</T>
+  if (Date.now() >= d.until) return null
+  return (
+    <View style={{ backgroundColor: C.deep, borderRadius: 10, padding: 14, marginBottom: 16 }}>
+      <T style={{ fontSize: 15, color: C.dim }}>Results become final in {countdown(d.until)}. Every snapshot behind them is public.</T>
+      {open ? (
+        <>
+          <TextInput value={reason} onChangeText={setReason} multiline maxLength={500} placeholder="What looks wrong? For example: BONK's end price should be the median of these snapshots…"
+            placeholderTextColor={C.mute} accessibilityLabel="Why the results are wrong"
+            style={{ marginTop: 10, minHeight: 80, backgroundColor: C.turf, borderRadius: 8, padding: 10, color: C.chalk, fontSize: 16, fontFamily: 'BarlowSemiCondensed_500Medium' }} />
+          <View style={{ marginTop: 10 }}>
+            <Btn label={reason.trim().length < 10 ? 'Say what looks wrong' : 'Challenge, 10 SKR bond'} onPress={() => go.mutate()} busy={go.isPending} disabled={reason.trim().length < 10} />
+          </View>
+          <T style={{ fontSize: 13, color: C.mute, marginTop: 6 }}>The bond comes back if the oracle agrees, or if it doesn't answer within 2 days.</T>
+          <Err e={go.error} />
+        </>
+      ) : (
+        <Pressable onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+          <T f="bold" style={{ fontSize: 16, color: C.silk }}>Think something's wrong? Challenge the results</T>
+        </Pressable>
+      )}
+    </View>
   )
 }
 
@@ -122,6 +168,8 @@ export default function LeagueScreen() {
   })
 
   const l = league.data
+  // Prizes pay out once the dispute window has closed and no challenge is open (the program checks the same).
+  const claimable = !!l?.dispute && Date.now() >= l.dispute.until && !(l.dispute.challenge && !l.dispute.challenge.resolved)
   const reload = () => Promise.all([league.refetch(), board.refetch()])
   const draft = useDraft(l, reload, k)
   const link = `ekor://league/${id}${k ? `?k=${k}` : ''}`
@@ -182,6 +230,7 @@ export default function LeagueScreen() {
               {status === 'open' ? (
                 <T f="semi" style={{ fontSize: 17, color: C.silk, marginBottom: 14 }}>Your team is locked in. Scoring starts when the draft closes.</T>
               ) : null}
+              {status === 'settled' && l.dispute ? <Dispute id={id} k={k} d={l.dispute} onDone={() => void reload()} /> : null}
               {status === 'settled' && mine >= 0 ? (
                 <View style={{ backgroundColor: myWin ? C.silk : C.deep, borderRadius: 6, padding: 20, marginBottom: 18 }}>
                   <T f="semi" style={{ fontSize: 16, color: myWin ? C.deep : C.dim }}>You finished</T>
@@ -191,11 +240,11 @@ export default function LeagueScreen() {
                       <T f="bold" style={{ fontSize: 19, color: C.deep, marginBottom: 14 }}>{skr(myWin.amount)} SKR is yours</T>
                       <Pressable
                         onPress={() => claim.mutate()}
-                        disabled={claim.isPending || claim.isSuccess}
+                        disabled={claim.isPending || claim.isSuccess || !claimable}
                         accessibilityRole="button"
                         style={{ height: 54, borderRadius: 10, backgroundColor: C.deep, alignItems: 'center', justifyContent: 'center', opacity: claim.isPending ? 0.6 : 1 }}
                       >
-                        <T f="bold" style={{ fontSize: 18, color: C.silk }}>{claim.isSuccess ? 'Prize claimed' : claim.isPending ? 'Claiming…' : 'Claim prize'}</T>
+                        <T f="bold" style={{ fontSize: 18, color: C.silk }}>{claim.isSuccess ? 'Prize claimed' : claim.isPending ? 'Claiming…' : claimable ? 'Claim prize' : l.dispute?.challenge ? 'Waiting for the challenge' : `Claim opens in ${countdown(l.dispute?.until ?? 0)}`}</T>
                       </Pressable>
                       <T style={{ fontSize: 14, color: C.deep, marginTop: 8 }}>The Ekor program checks your merkle proof onchain and pays you after the dispute window.</T>
                       <Err e={claim.error} />

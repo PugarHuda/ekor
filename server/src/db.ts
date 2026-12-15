@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS entries (
 CREATE TABLE IF NOT EXISTS snapshots (
   token TEXT NOT NULL, ts INTEGER NOT NULL, price REAL NOT NULL, liq REAL NOT NULL, PRIMARY KEY (token, ts)
 );
+CREATE TABLE IF NOT EXISTS invited (
+  league_id INTEGER NOT NULL, player TEXT NOT NULL, PRIMARY KEY (league_id, player)
+);
+CREATE TABLE IF NOT EXISTS challenges (
+  league_id INTEGER NOT NULL, player TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -24,7 +30,7 @@ CREATE TABLE IF NOT EXISTS results (
 // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error just means done.
 const migrated = ready.then(() =>
   Promise.all(
-    ["ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'", 'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE leagues ADD COLUMN creator TEXT', 'ALTER TABLE leagues ADD COLUMN invite TEXT'].map((sql) =>
+    ["ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'", 'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE leagues ADD COLUMN creator TEXT', 'ALTER TABLE leagues ADD COLUMN invite TEXT', 'ALTER TABLE entries ADD COLUMN bench TEXT'].map((sql) =>
       client.execute(sql).catch(() => null),
     ),
   ),
@@ -41,7 +47,7 @@ const run = async (sql: string, args: (string | number | null)[]) => {
 
 export type Format = 'top3' | 'winner' | 'fifty' | 'duel'
 export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number; format?: Format; private?: number; creator?: string | null; invite?: string | null }
-export type EntryRow = { league_id: number; entry: string; player: string; picks: string; captain: number }
+export type EntryRow = { league_id: number; entry: string; player: string; picks: string; captain: number; bench?: string | null }
 export type ResultRow = { root: string; body: string; hash: string; tx: string | null }
 export type Snap = { token: string; ts: number; price: number; liq: number }
 
@@ -53,7 +59,7 @@ export const q = {
       [l.id, l.name, l.address, l.entry_fee, l.lock_ts, l.end_ts, l.require_sgt, l.universe, l.created_at, l.format ?? 'top3', l.private ?? 0, l.creator ?? null, l.invite ?? null]),
   entries: (id: number) => all<EntryRow>('SELECT * FROM entries WHERE league_id = ?', [id]),
   upsertEntry: (e: EntryRow) =>
-    run('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain) VALUES (?, ?, ?, ?, ?)', [e.league_id, e.entry, e.player, e.picks, e.captain]),
+    run('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain, bench) VALUES (?, ?, ?, ?, ?, ?)', [e.league_id, e.entry, e.player, e.picks, e.captain, e.bench ?? null]),
   snaps: async (rows: Snap[]) => {
     await ready
     await client.batch(rows.map((s) => ({ sql: 'INSERT OR IGNORE INTO snapshots (token, ts, price, liq) VALUES (?, ?, ?, ?)', args: [s.token, s.ts, s.price, s.liq] })), 'write')
@@ -63,6 +69,11 @@ export const q = {
     tokens.length
       ? all<Snap>(`SELECT token, ts, price, liq FROM snapshots WHERE token IN (${tokens.map(() => '?').join(',')}) AND ts >= ? AND ts <= ? ORDER BY ts`, [...tokens, from, to])
       : Promise.resolve([] as Snap[]),
+  // Players who got an enter transaction for a private league through its invite key.
+  invite: (id: number, player: string) => run('INSERT OR IGNORE INTO invited (league_id, player) VALUES (?, ?)', [id, player]),
+  invited: async (id: number) => new Set((await all<{ player: string }>('SELECT player FROM invited WHERE league_id = ?', [id])).map((r) => r.player)),
   result: async (id: number) => (await all<ResultRow>('SELECT * FROM results WHERE league_id = ?', [id]))[0],
+  addChallengeReason: (id: number, player: string, reason: string) => run('INSERT INTO challenges (league_id, player, reason, at) VALUES (?, ?, ?, ?)', [id, player, reason, Date.now()]),
+  replaceResult: (id: number, r: ResultRow) => run('UPDATE results SET root = ?, body = ?, hash = ?, tx = ? WHERE league_id = ?', [r.root, r.body, r.hash, r.tx, id]),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

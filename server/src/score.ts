@@ -22,12 +22,17 @@ export function tokenScore(start: Obs, end: Obs, tier: Tier) {
   return { ret: round1(ret), kept: Math.round(clamp(ratio, 0, 9.99) * 100), survival, retention: round1(retention), rug, base: round1(base), total: round1(base * TIER_MULT[tier]) }
 }
 
-export function teamScore(picks: Pick[], captain: number) {
+// bench: an optional sixth token. It steps in for the first pick that got rugged (under 20% of its liquidity
+// left); the captain bonus doesn't move with it. `sub` says which pick it replaced.
+export function teamScore(picks: Pick[], captain: number, bench?: Pick) {
   const tokens = picks.map((p, i) => {
     const s = tokenScore(p.start, p.end, p.tier)
     return { ...s, total: i === captain ? round1(s.total * 2) : s.total }
   })
-  return { tokens, total: round1(tokens.reduce((a, t) => a + t.total, 0)) }
+  const out = bench ? tokens.findIndex((t) => t.rug < 0) : -1
+  const benchScore = bench ? tokenScore(bench.start, bench.end, bench.tier) : null
+  const counted = tokens.map((t, i) => (i === out && benchScore ? benchScore.total : t.total))
+  return { tokens, bench: benchScore, sub: out, total: round1(counted.reduce((a, t) => a + t, 0)) }
 }
 
 // Robust "price at a moment": median over a window of snapshots, so a single
