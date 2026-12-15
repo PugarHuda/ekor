@@ -79,6 +79,10 @@ export const EKOR_ERROR__BAD_INDEX = 0x178d // 6029
 export const EKOR_ERROR__TIMELOCK_ACTIVE = 0x178e // 6030
 /** Overflow: Amount overflow */
 export const EKOR_ERROR__OVERFLOW = 0x178f // 6031
+/** NotRefundable: Refunds open only if the league was never settled, a week after it ended */
+export const EKOR_ERROR__NOT_REFUNDABLE = 0x1790 // 6032
+/** ProposalExpired: This verifier proposal expired; cancel it and propose again */
+export const EKOR_ERROR__PROPOSAL_EXPIRED = 0x1791 // 6033
 
 export type EkorError =
   | typeof EKOR_ERROR__ALREADY_CLAIMED
@@ -102,9 +106,11 @@ export type EkorError =
   | typeof EKOR_ERROR__NOT_ENDED
   | typeof EKOR_ERROR__NOT_FINAL
   | typeof EKOR_ERROR__NOT_IN_DISPUTE_WINDOW
+  | typeof EKOR_ERROR__NOT_REFUNDABLE
   | typeof EKOR_ERROR__NOT_VERIFIER
   | typeof EKOR_ERROR__OVERFLOW
   | typeof EKOR_ERROR__PROOF_TOO_LONG
+  | typeof EKOR_ERROR__PROPOSAL_EXPIRED
   | typeof EKOR_ERROR__RESOLVE_NOT_DUE
   | typeof EKOR_ERROR__RESOLVE_TOO_LATE
   | typeof EKOR_ERROR__ROOT_MISMATCH
@@ -138,9 +144,11 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__NOT_ENDED]: `The league has not ended yet`,
     [EKOR_ERROR__NOT_FINAL]: `Results are not final yet`,
     [EKOR_ERROR__NOT_IN_DISPUTE_WINDOW]: `Results can only be challenged inside the dispute window`,
+    [EKOR_ERROR__NOT_REFUNDABLE]: `Refunds open only if the league was never settled, a week after it ended`,
     [EKOR_ERROR__NOT_VERIFIER]: `Not one of this oracle's verifiers`,
     [EKOR_ERROR__OVERFLOW]: `Amount overflow`,
     [EKOR_ERROR__PROOF_TOO_LONG]: `Proof is too long`,
+    [EKOR_ERROR__PROPOSAL_EXPIRED]: `This verifier proposal expired; cancel it and propose again`,
     [EKOR_ERROR__RESOLVE_NOT_DUE]: `The oracle still has time to answer this challenge`,
     [EKOR_ERROR__RESOLVE_TOO_LATE]: `The oracle's time to answer this challenge is over`,
     [EKOR_ERROR__ROOT_MISMATCH]: `The attested root is not the posted root`,

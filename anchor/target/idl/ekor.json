@@ -204,6 +204,67 @@
       ]
     },
     {
+      "name": "cancel_verifiers",
+      "docs": [
+        "Withdraw a pending verifier proposal."
+      ],
+      "discriminator": [
+        5,
+        236,
+        249,
+        73,
+        64,
+        148,
+        148,
+        105
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pending"
+          ]
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "claim",
       "discriminator": [
         62,
@@ -878,6 +939,62 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "refund",
+      "docs": [
+        "Entry fee back to the player if the league was never settled, a week after it ended."
+      ],
+      "discriminator": [
+        2,
+        96,
+        183,
+        251,
+        63,
+        208,
+        46,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "league",
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "resolve_challenge",
@@ -1641,6 +1758,16 @@
       "code": 6031,
       "name": "Overflow",
       "msg": "Amount overflow"
+    },
+    {
+      "code": 6032,
+      "name": "NotRefundable",
+      "msg": "Refunds open only if the league was never settled, a week after it ended"
+    },
+    {
+      "code": 6033,
+      "name": "ProposalExpired",
+      "msg": "This verifier proposal expired; cancel it and propose again"
     }
   ],
   "types": [

@@ -64,6 +64,7 @@ import {
 import {
   getApplyVerifiersInstruction,
   getAttestInstruction,
+  getCancelVerifiersInstructionAsync,
   getClaimInstructionAsync,
   getCreateLeagueInstructionAsync,
   getEnterInstructionAsync,
@@ -71,6 +72,7 @@ import {
   getFundInstruction,
   getOpenChallengeInstructionAsync,
   getProposeVerifiersInstructionAsync,
+  getRefundInstruction,
   getResolveChallengeInstructionAsync,
   getSetBenchInstructionAsync,
   getSettleInstructionAsync,
@@ -79,6 +81,7 @@ import {
   getTakeRakeInstructionAsync,
   parseApplyVerifiersInstruction,
   parseAttestInstruction,
+  parseCancelVerifiersInstruction,
   parseClaimInstruction,
   parseCreateLeagueInstruction,
   parseEnterInstruction,
@@ -86,6 +89,7 @@ import {
   parseFundInstruction,
   parseOpenChallengeInstruction,
   parseProposeVerifiersInstruction,
+  parseRefundInstruction,
   parseResolveChallengeInstruction,
   parseSetBenchInstruction,
   parseSettleInstruction,
@@ -94,6 +98,7 @@ import {
   parseTakeRakeInstruction,
   type ApplyVerifiersInput,
   type AttestInput,
+  type CancelVerifiersAsyncInput,
   type ClaimAsyncInput,
   type CreateLeagueAsyncInput,
   type EnterAsyncInput,
@@ -102,6 +107,7 @@ import {
   type OpenChallengeAsyncInput,
   type ParsedApplyVerifiersInstruction,
   type ParsedAttestInstruction,
+  type ParsedCancelVerifiersInstruction,
   type ParsedClaimInstruction,
   type ParsedCreateLeagueInstruction,
   type ParsedEnterInstruction,
@@ -109,6 +115,7 @@ import {
   type ParsedFundInstruction,
   type ParsedOpenChallengeInstruction,
   type ParsedProposeVerifiersInstruction,
+  type ParsedRefundInstruction,
   type ParsedResolveChallengeInstruction,
   type ParsedSetBenchInstruction,
   type ParsedSettleInstruction,
@@ -116,6 +123,7 @@ import {
   type ParsedSwapPickInstruction,
   type ParsedTakeRakeInstruction,
   type ProposeVerifiersAsyncInput,
+  type RefundInput,
   type ResolveChallengeAsyncInput,
   type SetBenchAsyncInput,
   type SettleAsyncInput,
@@ -222,6 +230,7 @@ export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | Read
 export enum EkorInstruction {
   ApplyVerifiers,
   Attest,
+  CancelVerifiers,
   Claim,
   CreateLeague,
   Enter,
@@ -229,6 +238,7 @@ export enum EkorInstruction {
   Fund,
   OpenChallenge,
   ProposeVerifiers,
+  Refund,
   ResolveChallenge,
   SetBench,
   SetVerifiers,
@@ -258,6 +268,15 @@ export function identifyEkorInstruction(
     )
   ) {
     return EkorInstruction.Attest
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([5, 236, 249, 73, 64, 148, 148, 105])),
+      0,
+    )
+  ) {
+    return EkorInstruction.CancelVerifiers
   }
   if (
     containsBytes(
@@ -325,6 +344,15 @@ export function identifyEkorInstruction(
   if (
     containsBytes(
       data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([2, 96, 183, 251, 63, 208, 46, 46])),
+      0,
+    )
+  ) {
+    return EkorInstruction.Refund
+  }
+  if (
+    containsBytes(
+      data,
       fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([81, 191, 124, 119, 131, 248, 157, 109])),
       0,
     )
@@ -385,6 +413,7 @@ export function identifyEkorInstruction(
 export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c'> =
   | ({ instructionType: EkorInstruction.ApplyVerifiers } & ParsedApplyVerifiersInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Attest } & ParsedAttestInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.CancelVerifiers } & ParsedCancelVerifiersInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Claim } & ParsedClaimInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.CreateLeague } & ParsedCreateLeagueInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Enter } & ParsedEnterInstruction<TProgram>)
@@ -392,6 +421,7 @@ export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPt
   | ({ instructionType: EkorInstruction.Fund } & ParsedFundInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.OpenChallenge } & ParsedOpenChallengeInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.ProposeVerifiers } & ParsedProposeVerifiersInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.Refund } & ParsedRefundInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.ResolveChallenge } & ParsedResolveChallengeInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.SetBench } & ParsedSetBenchInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.SetVerifiers } & ParsedSetVerifiersInstruction<TProgram>)
@@ -411,6 +441,10 @@ export function parseEkorInstruction<TProgram extends string>(
     case EkorInstruction.Attest: {
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.Attest, ...parseAttestInstruction(instruction) }
+    }
+    case EkorInstruction.CancelVerifiers: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.CancelVerifiers, ...parseCancelVerifiersInstruction(instruction) }
     }
     case EkorInstruction.Claim: {
       assertIsInstructionWithAccounts(instruction)
@@ -439,6 +473,10 @@ export function parseEkorInstruction<TProgram extends string>(
     case EkorInstruction.ProposeVerifiers: {
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.ProposeVerifiers, ...parseProposeVerifiersInstruction(instruction) }
+    }
+    case EkorInstruction.Refund: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.Refund, ...parseRefundInstruction(instruction) }
     }
     case EkorInstruction.ResolveChallenge: {
       assertIsInstructionWithAccounts(instruction)
@@ -502,6 +540,10 @@ export type EkorPluginInstructions = {
     input: AttestInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getAttestInstruction> & SelfPlanAndSendFunctions
+  cancelVerifiers: (
+    input: CancelVerifiersAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCancelVerifiersInstructionAsync> & SelfPlanAndSendFunctions
   claim: (
     input: ClaimAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -530,6 +572,10 @@ export type EkorPluginInstructions = {
     input: ProposeVerifiersAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getProposeVerifiersInstructionAsync> & SelfPlanAndSendFunctions
+  refund: (
+    input: RefundInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRefundInstruction> & SelfPlanAndSendFunctions
   resolveChallenge: (
     input: ResolveChallengeAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -557,10 +603,10 @@ export type EkorPluginInstructions = {
 }
 
 export type EkorPluginPdas = {
+  pending: typeof findPendingPda
   challenge: typeof findChallengePda
   entry: typeof findEntryPda
   verifiers: typeof findVerifiersPda
-  pending: typeof findPendingPda
   bench: typeof findBenchPda
   rake: typeof findRakePda
 }
@@ -596,6 +642,13 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             addSelfPlanAndSendFunctions(
               client,
               getAttestInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          cancelVerifiers: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCancelVerifiersInstructionAsync(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -648,6 +701,13 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          refund: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRefundInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           resolveChallenge: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -693,14 +753,14 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             ),
         },
         pdas: {
+          pending: (seeds, pdaConfig) =>
+            findPendingPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           challenge: (seeds, pdaConfig) =>
             findChallengePda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           entry: (seeds, pdaConfig) =>
             findEntryPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           verifiers: (seeds, pdaConfig) =>
             findVerifiersPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
-          pending: (seeds, pdaConfig) =>
-            findPendingPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           bench: (seeds, pdaConfig) =>
             findBenchPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           rake: (seeds, pdaConfig) =>
