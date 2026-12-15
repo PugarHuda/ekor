@@ -32,4 +32,14 @@ pub enum EkorError {
     BadProof,
     #[msg("Proof is too long")]
     ProofTooLong,
+    #[msg("Results can only be challenged inside the dispute window")]
+    NotInDisputeWindow,
+    #[msg("A challenge of these results is still open")]
+    ChallengeOpen,
+    #[msg("This challenge is already resolved")]
+    AlreadyResolved,
+    #[msg("The bench pick must be a token that is not already in the team")]
+    BenchInPicks,
+    #[msg("Bond amount overflows")]
+    BondOverflow,
 }

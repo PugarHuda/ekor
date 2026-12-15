@@ -27,6 +27,32 @@ pub struct League {
     pub bump: u8,
 }
 
+/// An open dispute of a league's posted results. Claims wait until the oracle resolves it.
+/// A separate PDA, so League accounts created before challenges existed keep their layout.
+#[account]
+#[derive(InitSpace)]
+pub struct Challenge {
+    pub league: Pubkey,
+    pub challenger: Pubkey,
+    pub bond: u64,
+    /// sha256 of the challenger's written reason (published off-chain).
+    pub reason_hash: [u8; 32],
+    pub opened_at: i64,
+    pub resolved: bool,
+    pub upheld: bool,
+    pub bump: u8,
+}
+
+/// An entry's bench pick: steps in for a pick that gets rugged (the oracle applies it when scoring).
+#[account]
+#[derive(InitSpace)]
+pub struct Bench {
+    pub league: Pubkey,
+    pub entry: Pubkey,
+    pub token: Pubkey,
+    pub bump: u8,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct Entry {

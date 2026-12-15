@@ -5,7 +5,7 @@ use crate::{
     constants::*,
     error::EkorError,
     merkle,
-    state::{Entry, League},
+    state::{Challenge, Entry, League},
 };
 
 #[derive(Accounts)]
@@ -21,6 +21,9 @@ pub struct Claim<'info> {
     #[account(mut)]
     pub vault: InterfaceAccount<'info, TokenAccount>,
     pub token_program: Interface<'info, TokenInterface>,
+    /// CHECK: the league's challenge PDA. Usually it doesn't exist; if it does, it must be resolved. Checked in `handle`.
+    #[account(seeds = [CHALLENGE_SEED, league.key().as_ref()], bump)]
+    pub challenge: UncheckedAccount<'info>,
 }
 
 pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<()> {
@@ -28,6 +31,12 @@ pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<
     let now = Clock::get()?.unix_timestamp;
     require!(league.settled_at != 0 && now >= league.settled_at + league.dispute_secs, EkorError::NotFinal);
     require!(!ctx.accounts.entry.claimed, EkorError::AlreadyClaimed);
+    let ch = &ctx.accounts.challenge;
+    if !ch.data_is_empty() {
+        require_keys_eq!(*ch.owner, crate::ID, EkorError::ChallengeOpen);
+        let c = Challenge::try_deserialize(&mut &ch.try_borrow_data()?[..])?;
+        require!(c.resolved, EkorError::ChallengeOpen);
+    }
     require!(proof.len() <= MAX_PROOF, EkorError::ProofTooLong);
     let leaf = merkle::leaf(&ctx.accounts.entry.key().to_bytes(), amount);
     require!(merkle::verify(&proof, &league.root, leaf), EkorError::BadProof);

@@ -41,4 +41,20 @@ pub mod ekor {
     pub fn claim(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<()> {
         instructions::claim::handle(ctx, amount, proof)
     }
+
+    /// Anyone can dispute posted results inside the dispute window by posting a bond. Claims wait for the oracle.
+    pub fn challenge(ctx: Context<OpenChallenge>, reason_hash: [u8; 32]) -> Result<()> {
+        instructions::challenge::handle(ctx, reason_hash)
+    }
+
+    /// The oracle answers a challenge. Upheld: new results are posted, the dispute window restarts, the bond is refunded.
+    /// Rejected: the bond stays in the vault.
+    pub fn resolve_challenge(ctx: Context<ResolveChallenge>, upheld: bool, root: [u8; 32], results_hash: [u8; 32]) -> Result<()> {
+        instructions::resolve_challenge::handle(ctx, upheld, root, results_hash)
+    }
+
+    /// One bench pick per entry, set before the league locks.
+    pub fn set_bench(ctx: Context<SetBench>, token: Pubkey) -> Result<()> {
+        instructions::set_bench::handle(ctx, token)
+    }
 }
