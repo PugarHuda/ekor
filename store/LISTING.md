@@ -16,26 +16,30 @@ Assets in this folder follow the [listing page guidelines](https://docs.solanamo
 
 **Long description**
 
-Most long-tail tokens are dead within a week. Ekor turns spotting the survivors into a game.
+A token can be up 50% with nothing left in its pool. Ekor turns spotting the ones that last into a race.
 
-Every week you draft five Solana tokens from a pool built from CoinGecko's trending, new and top pools. Deeper liquidity costs more of your 90-point salary cap, at least one pick has to be a Fresh token under a week old, and your captain scores double.
+Every week you draft five Solana tokens from a pool built from CoinGecko's trending, new and top pools. Deeper liquidity costs more of your 90-point salary cap, at least one pick has to be a Fresh token under a week old, your captain scores double, and a bench pick can step in for a rugged one.
 
-Before you pick, check any token: mint and freeze authority, top-10 holder share, GT score and a seven-day price chart.
+Before you pick, check any token: mint and freeze authority, top-10 holders, 24h buys against sells, GT score and a seven-day price chart. It works for any token you scan.
 
 Your team is written to a Solana program when you lock it, so nobody can change it later. For seven days Ekor snapshots price and liquidity every 15 minutes. Tokens score on their return and on whether their liquidity stayed; a rug costs points. The top three split the pot 60/30/10 and claim it onchain with a merkle proof.
 
-Built for Seeker: leagues can require a Seeker Genesis Token, so one phone means one entry. A home-screen widget shows your rank, and you invite friends with a QR code. Ekor pays the network fees, so a new Seeker with an empty wallet can play.
+Built for Seeker: connect with Seeker Connect, and play the weekly Seeker Cup with one entry per Seeker Genesis Token. Get rug alerts by push or Telegram, keep your rank on the home screen with the widget, and invite friends to a private league with a QR code. Ekor pays the network fees, so a new Seeker with an empty wallet can play.
+
+Ekor runs on Solana devnet. Prizes and entry fees have no monetary value.
 
 Powered by CoinGecko API.
 
-**What's new in 0.3**
+**What's new in 0.4**
 
-- New racecard look: every tier wears its own colour, salaries and scores are easier to read.
-- Filter the draft pool by tier and see your quota for each.
-- CoinGecko attribution links to the API site.
+- The race: every team is a runner, placed by its score, with the Ekor Index alongside.
+- The Seeker Cup: one entry per Seeker Genesis Token.
+- Ekor Pro: earlier rug alerts and more private leagues.
+- Bahasa Indonesia, and larger touch areas.
 
 **App info**
 
-- Developer website: https://github.com/PugarHuda/ekor
-- Privacy policy: https://github.com/PugarHuda/ekor/blob/main/store/PRIVACY.md
-- Terms: https://github.com/PugarHuda/ekor/blob/main/store/TERMS.md
+- Website: https://ekor-api.vercel.app
+- Source code: https://github.com/PugarHuda/ekor
+- Privacy policy: https://ekor-api.vercel.app/privacy
+- Terms: https://ekor-api.vercel.app/terms

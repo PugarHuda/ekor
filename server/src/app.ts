@@ -74,7 +74,7 @@ app.post('/leagues', async (c) => {
   // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
   const ip = c.req.header('x-real-ip') ?? 'local' // set by Vercel's edge, not by the client
   const createPrivate = async () => {
-    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > 3) throw new Error('three new leagues per day from one network') // Pro is unsigned here, so it never loosens this
+    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > (perDay > 1 ? 10 : 3)) throw new Error('too many new leagues from one network today') // the request is wallet-signed, so Pro's ten a day are real
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
     if (recent.filter((l) => l.creator === creator).length >= perDay || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
@@ -646,7 +646,7 @@ export async function openLeague(b: NewLeague) {
   const lockTs = now + b.lockInMin * 60_000
   const endTs = lockTs + b.durationMin * 60_000
   const league = await chain.createLeague({
-    id: BigInt(id), mint, entryFee: BigInt(b.entryFee ?? '0'), lockTs, endTs, disputeSecs: Number(process.env.DISPUTE_SECS ?? 600),
+    id: BigInt(id), mint, entryFee: BigInt(b.entryFee ?? '0'), lockTs, endTs, disputeSecs: Number(process.env.DISPUTE_SECS ?? 86_400),
     maxEntries: b.maxEntries ?? 200, requireSgt: !!b.requireSgt,
   })
   await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now, format: b.format ?? 'top3', private: b.private ? 1 : 0, creator: b.creator ?? null, invite: b.private ? randomBytes(9).toString('base64url') : null })

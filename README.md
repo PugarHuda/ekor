@@ -21,17 +21,19 @@ Scaffolded on 14 Dec 2026 from the official Solana Mobile template (`npx solana-
 
 ## Judge's 2-minute tour
 
-1. **Install.** [`ekor.apk`](https://github.com/PugarHuda/ekor/releases/latest) on an Android phone or emulator, plus a wallet: Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases/download/%40solana-mobile/wallet-standard-mobile%400.7.2/fakewallet-v1-debug.apk) is enough. No SOL needed: Ekor sponsors every transaction. On a Seeker it connects through Seeker Connect.
+1. **Install.** [`ekor.apk`](https://github.com/PugarHuda/ekor/releases/latest) on an Android phone or emulator, plus a wallet: Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases/download/%40solana-mobile/wallet-standard-mobile%400.7.2/fakewallet-v1-debug.apk) is enough. No SOL needed: Ekor sponsors every transaction. The app connects through Seeker Connect or Mobile Wallet Adapter, whichever the phone supports.
 2. **Connect, then tap the yellow ticket** of the open weekly league.
 3. **Check a token** ("Check token safety"): mint and freeze authority, top-10 holders, 24h buys and sells, a 7-day chart, all from CoinGecko.
 4. **Draft five** under the 90 cap (at least one Fresh), tap a pick to make it captain, optionally add a bench pick, **Lock team & enter**, and sign. Your picks are now in a Solana program.
-5. **Then try:** the standings (liquidity kept, Ekor Index, your score chart once the league is live), **Rug Radar** from the home screen, **scan any token's QR** ("Scan an invite or check any token"), and **Create one** under Leagues with friends for a private head-to-head.
+5. **Then try:** the race and the standings on the league page (scores, the Ekor Index and your chart appear once the league is live), **Rug Radar** from the home screen, **scan any token's QR** ("Scan an invite or check any token"), **Create one** under Leagues with friends for a private head-to-head ("Get 100 SKR" covers an entry fee), and **Ekor Pro**.
+
+The **Seeker Cup** ticket needs a Seeker Genesis Token in the connected wallet. Entries labelled "Ekor demo" are our own wallets.
 
 How it works in detail, with the trust model: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Running it yourself: [docs/SETUP.md](docs/SETUP.md).
 
 ## In one paragraph
 
-Draft five long-tail Solana tokens for a week. Each scores on its price return **and on whether its liquidity stayed**: a rug costs points, a cheap bench pick can step in, your phone warns you by push or Telegram when a pick drains, and the Ekor Index shows whether you beat simply buying depth. Picks live in a Solana program; prizes pay from the league vault only after 2 of 3 attestations to the posted results (the oracle, an independent verifier in CI that recomputes everything, an offline key), and anyone can challenge them onchain with a bond. Winners get badge NFTs.
+Draft five long-tail Solana tokens for a week. Each scores on its price return **and on whether its liquidity stayed**: a rug costs points, a cheap bench pick can step in, your phone warns you by push or Telegram when a pick drains, and the Ekor Index shows whether you beat simply buying depth. Picks live in a Solana program; prizes pay from the league vault only after 2 of 3 attestations to the posted results (the oracle, a separate verifier in CI that recomputes everything, an offline key), and players can challenge them onchain with a bond. Winners get badge NFTs.
 
 ## How the CoinGecko API is used
 
@@ -46,27 +48,39 @@ The server is the only thing that holds the API key: the APK never sees it (see 
 | `/onchain/networks/solana/tokens/{address}/info` | Token safety card (draft rows and scanned tokens): mint/freeze authority, GT score, holders, description |
 | `/onchain/networks/solana/tokens/{address}/pools` | Scanned tokens: top pool, price, liquidity and 24h buys against sells |
 | `/onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder concentration |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Price chart on the token card |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | 7-day price chart on the token card |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Form figures: up or down, day by day |
+
+The verifier calls CoinGecko's public onchain API on its own, for prices and for its own liquidity records.
 
 Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 15 minutes. Following the [attribution guide](https://brand.coingecko.com/resources/attribution-guide), the app shows "Powered by CoinGecko API", linked to coingecko.com/en/api, right above the draft pool and under the standings, and the widget carries the same line.
+
 ## How Solana Mobile is used
 
-- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect, and sign the `enter` and `claim` transactions. The server partly signs as fee payer, and the wallet adds the player's signature (`src/lib/use-sponsored-tx.ts`).
-- **Seeker Genesis Token**: the program parses the Token-2022 `TokenGroupMember` extension of the SGT mint and checks that its group is the SGT group, and that the player holds it (`anchor/programs/ekor/src/sgt.rs`). The entry PDA is keyed by the SGT mint, so one Seeker gets one entry per league. Devnet has no SGT, so devnet leagues run with `require_sgt = false`, and the app checks the SGT on mainnet to show the badge.
-- **SKR**: league pots and entry fees are SPL tokens. On mainnet the mint is SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`). On devnet a 6-decimal stand-in mint plays its part.
-- **Push notifications (FCM)**: the app registers its device token; every 15 minutes the server pushes, once each, a rug warning when one of your picks loses half its liquidity, your new rank when you reach the top three, and a settled-league alert (`server/src/push.ts`, Firebase Cloud Messaging HTTP v1). The service account stays on the server; `google-services.json` is written in CI from a secret.
-- **Home-screen widget**: an Android widget shows your rank, your score against the Ekor Index and how many of your picks are draining. A background task refreshes it, and falls back to local notifications if push is unavailable.
-- **Rug Radar**: every token in the current draft pool, ranked by how much liquidity has left since the draft closed, with how many of each tier drained, and a Hall of survivors across all weekly leagues. Useful whether or not you play.
-- **Share cards and Blinks**: sharing your team posts a link that unfurls on X as a picture of your five (`/s/<league>/<entry>`, drawn server-side). Public leagues are also a Solana Action: `https://dial.to/?action=solana-action:https://ekor-api.vercel.app/actions/league/<id>&cluster=devnet` lets anyone enter from X with a quick pick or five tickers.
-- **NFC**: write a league invite to an NFC tag from the app; tapping a phone on it opens the league. Built, not yet tried with a physical tag.
-- **Seeker Connect**: on Seeker devices the app connects and signs through Seeker Connect (the device's own wallet, native button); elsewhere through Mobile Wallet Adapter, behind one `useWallet` hook (`src/lib/wallet.tsx`).
-- **Telegram alerts**: link your wallet to `@ekor_alerts_bot` with a signed one-time link and get the same rug, rank and settle alerts there.
-- **Badges**: winners, podium finishers and players who beat the Index in a weekly league get a 1-of-1 Token-2022 NFT with onchain metadata (`server/src/badges.ts`).
-- **Farcaster**: share pages carry Frame tags, so a shared team shows up with buttons in Farcaster clients.
-- **Camera**: scan a friend's league invite (`ekor://league/<id>`) to join, or scan any Solana token's QR code (a bare mint address or a `solana:` link with `spl-token`) to get its safety card before you buy or draft it: mint and freeze authority, top-10 holders, 24h buys against sells, GT score and a 7-day chart, plus whether it is in this week's draft pool.
+**Wallet**
+
+- **Seeker Connect**: whenever its SDK finds a wallet it can use (on a Seeker, the phone's own), the app connects and signs through it, with the native button. Otherwise it uses **Mobile Wallet Adapter**, behind one `useWallet` hook (`src/lib/wallet.tsx`). Every transaction is sponsored: the server signs as fee payer and the wallet adds the player's signature (`src/lib/use-sponsored-tx.ts`).
+- **Seeker Genesis Token**: the weekly **Seeker Cup** takes one entry per token. The program parses the Token-2022 `TokenGroupMember` extension, checks the group and the holder, and keys the entry by the token's mint (`anchor/programs/ekor/src/sgt.rs`). Genesis Tokens exist only on mainnet, so on devnet the server checks the wallet's mainnet token before it sponsors the entry.
+- **SKR**: pots, entry fees, challenge bonds and Ekor Pro. On mainnet the mint is SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`); on devnet a 6-decimal stand-in plays its part, with a faucet in the app.
+
+**Phone**
+
+- **Push alerts** (FCM) and **Telegram alerts** (`@ekor_alerts_bot`): a pick losing half its liquidity, reaching the top three, a settled league. Telegram also gets a recap at the end of the week. Both are switched on with a wallet signature.
+- **Home-screen widget**: your rank, your score against the Ekor Index and how many picks are draining, refreshed by a background task.
+- **Camera**: scan an invite, or any Solana token's QR code, for a safety card before you buy or draft it.
+- **NFC**: write an invite to a tag; tapping a phone on it opens the league. Not yet tried with a physical tag.
+
+**Social**
+
+- **Share cards and Blinks**: a shared team unfurls on X as a picture (`/s/<league>/<entry>`) and carries Frame tags for Farcaster. Public leagues are a Solana Action: `https://dial.to/?action=solana-action:https://ekor-api.vercel.app/actions/league/<id>&cluster=devnet`.
+- **Badges**: in weekly leagues the winner, the top three and everyone who beats the Index get a 1-of-1 Token-2022 NFT (`server/src/badges.ts`).
+- **Rug Radar**: every token in the draft pool, ranked by the liquidity it has left, and a Hall of survivors across all public leagues. Useful whether or not you play.
+
+The app is in English and Bahasa Indonesia.
+
 ## Business model
 
-Today Ekor earns nothing real: everything is on devnet. All four are built and running on devnet:
+Ekor earns nothing yet: everything runs on devnet. These four are built and working there:
 
 1. **Rake on paid leagues.** `take_rake` moves 5% of a paid league's entry fees (never a sponsor's or the house pot) to Ekor's own token account, once, after settlement and before claims; the posted payouts leave room for it.
 2. **Sponsored pots.** Anyone can fund a league's pot onchain (`fund`), and a sponsor's name shows on the ticket and the league ("Pot presented by …"). Sponsors never buy a place in the draft pool: the pool stays rules-only, or the game becomes shilling.
@@ -92,9 +106,9 @@ The full guide (program deploy, devnet mint, leagues, CI workflows, verifier, pu
 
 - **Mainnet.** Everything runs on devnet with a stand-in SKR mint. Mainnet needs a funded deploy and real SKR pots.
 - **Collectible scout cards.** Badges are 1-of-1 NFTs; tradeable per-token cards are not built.
-- **NFC on real hardware.** Writing and reading invite tags is implemented but has only been exercised without an NFC radio (the emulator has none).
+- **NFC on real hardware.** Writing and reading invite tags is implemented but untested with a real tag: the emulator has no NFC.
 - **Phone-to-phone NFC.** Invites can be written to and read from NFC tags, not passed between two phones.
-- **Seeker Connect on real hardware.** It is wired in and used on certified devices, but was only tested on the emulator with Solana Mobile's test wallet.
+- **Seeker Connect on real hardware.** Connecting and signing through it works on the emulator with Solana Mobile's test wallet; it has not been tried on a physical Seeker.
 
 ## License
 
