@@ -1,10 +1,12 @@
+<img src="store/icon-512.png" width="96" alt="Ekor logo: a gold token racing with a three-colour tail" />
+
 # Ekor
 
 **Ekor** (Indonesian for *tail*) is a weekly fantasy league for long-tail Solana tokens, built for the Solana Seeker.
 
 Draft 5 small-cap tokens under a salary cap, pick a captain, and lock your team onchain. For a week your team scores on what actually matters in the long tail: did the price go up, and **did the liquidity stay**? Tokens that get rugged lose points. The top three split the pot, paid by an Anchor program through a merkle claim.
 
-One Seeker, one entry: leagues can require a **Seeker Genesis Token**, so one player can't fill a league with sybil wallets.
+One Seeker, one entry: the weekly **Seeker Cup** takes one entry per **Seeker Genesis Token**, so one player can't fill it with throwaway wallets.
 
 <p>
   <img src="docs/screenshots/1-home.png" width="200" alt="Home: leagues and wallet" />
@@ -17,7 +19,7 @@ Screenshots come from the release APK on an Android emulator with Solana Mobile'
 
 Scaffolded on 14 Dec 2026 from the official Solana Mobile template (`npx solana-mobile@latest create --template expo-kit-anchor`), which comes with Mobile Wallet Adapter wired up. Everything else in this repo was built for the hackathon: the Anchor program, the scoring oracle and API, the draft and league screens, the home-screen widget and the Seeker Genesis Token check.
 
-**Get it:** [latest APK](https://github.com/PugarHuda/ekor/releases/latest) for Android, Seeker or an emulator with the Fake Wallet.
+**Get it:** [latest APK](https://github.com/PugarHuda/ekor/releases/latest) for Android, Seeker or an emulator with the Fake Wallet. **Watch it:** [2-minute demo](https://youtu.be/wU8LvphrnAY). **Website:** [ekor-api.vercel.app](https://ekor-api.vercel.app).
 
 ## Judge's 2-minute tour
 
