@@ -1154,6 +1154,34 @@
         {
           "name": "league",
           "writable": true
+        },
+        {
+          "name": "challenge",
+          "docs": [
+            "not by quietly re-settling (which would keep the challenger's bond)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -1242,6 +1270,109 @@
           "type": "pubkey"
         }
       ]
+    },
+    {
+      "name": "take_rake",
+      "docs": [
+        "Take Ekor's 5% of a paid league's entry fees, once, after settling and before claims open."
+      ],
+      "discriminator": [
+        195,
+        115,
+        181,
+        1,
+        175,
+        85,
+        171,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "league"
+        },
+        {
+          "name": "rake",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "league"
+          ]
+        },
+        {
+          "name": "treasury",
+          "docs": [
+            "Ekor's own token account: the oracle's, nobody else's."
+          ],
+          "writable": true
+        },
+        {
+          "name": "challenge",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     }
   ],
   "accounts": [
@@ -1321,6 +1452,19 @@
         23,
         250,
         213
+      ]
+    },
+    {
+      "name": "Rake",
+      "discriminator": [
+        175,
+        169,
+        184,
+        208,
+        17,
+        47,
+        18,
+        1
       ]
     },
     {
@@ -1492,6 +1636,11 @@
       "code": 6030,
       "name": "TimelockActive",
       "msg": "The new verifier set is still in its timelock"
+    },
+    {
+      "code": 6031,
+      "name": "Overflow",
+      "msg": "Amount overflow"
     }
   ],
   "types": [
@@ -1823,6 +1972,29 @@
       }
     },
     {
+      "name": "Rake",
+      "docs": [
+        "Marks that a league's rake was taken, and how much."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "Verifiers",
       "docs": [
         "Independent checkers for an oracle's results: once set, prizes pay only when `threshold` of these keys",
@@ -1893,6 +2065,11 @@
       "name": "PENDING_VERIFIERS_SEED",
       "type": "bytes",
       "value": "[112, 101, 110, 100, 105, 110, 103, 45, 118, 101, 114, 105, 102, 105, 101, 114, 115]"
+    },
+    {
+      "name": "RAKE_SEED",
+      "type": "bytes",
+      "value": "[114, 97, 107, 101]"
     },
     {
       "name": "VERIFIERS_SEED",

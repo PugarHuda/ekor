@@ -9,13 +9,13 @@ import {
 import { getCreateAccountInstruction } from '@solana-program/system'
 import {
   TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, getCreateAssociatedTokenIdempotentInstruction, getInitializeMint2Instruction,
-  getMintSize, getMintToCheckedInstruction,
+  getMintSize, getMintToCheckedInstruction, getTransferCheckedInstruction,
 } from '@solana-program/token'
 import {
   EKOR_PROGRAM_ADDRESS, fetchEntry, fetchLeague, fetchMaybeChallenge, findChallengePda, findEntryPda, getBenchDecoder, getBenchSize,
   getOpenChallengeInstructionAsync, getClaimInstructionAsync, getCreateLeagueInstructionAsync, getEntryDecoder, getEntrySize,
   getEnterInstructionAsync, getExpireChallengeInstruction, getFundInstruction, getResolveChallengeInstruction, getSetBenchInstructionAsync,
-  getSettleInstruction, getAttestInstruction, getSetVerifiersInstructionAsync, getSwapPickInstructionAsync, fetchMaybeVerifiers, findVerifiersPda,
+  getSettleInstructionAsync, getTakeRakeInstructionAsync, findRakePda, getAttestInstruction, getSetVerifiersInstructionAsync, getSwapPickInstructionAsync, fetchMaybeVerifiers, findVerifiersPda,
 } from '../../anchor/src/client/js/generated/index.ts'
 
 export const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
@@ -114,8 +114,47 @@ export async function pot(league: Address) {
   return BigInt(value.amount)
 }
 
-export const settle = (league: Address, root: Uint8Array, hash: Uint8Array) =>
-  send([getSettleInstruction({ authority: oracle, league, root, resultsHash: hash })])
+export const settle = async (league: Address, root: Uint8Array, hash: Uint8Array) =>
+  send([await getSettleInstructionAsync({ authority: oracle, league, root, resultsHash: hash })])
+
+// Ekor's 5% of a paid league's entry fees (RAKE_BPS in the program), taken once after settle. `pending` is what
+// is still to be taken, so the posted payouts leave room for it.
+export const RAKE_BPS = 500n
+export async function rakeOf(league: Address) {
+  const l = await fetchLeague(rpc, league)
+  const [rake] = await findRakePda({ league })
+  const taken = await accountExists(rake)
+  const amount = (BigInt(l.data.entries) * l.data.entryFee * RAKE_BPS) / 10_000n
+  return { amount, pending: taken ? 0n : amount, taken }
+}
+export async function takeRake(league: Address) {
+  const r = await rakeOf(league)
+  if (r.taken || !r.amount) return null
+  const l = await fetchLeague(rpc, league)
+  const treasury = await ata(oracle.address, l.data.mint)
+  return send([
+    getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: oracle.address, mint: l.data.mint, ata: treasury }),
+    await getTakeRakeInstructionAsync({ authority: oracle, league, mint: l.data.mint, vault: l.data.vault, treasury }),
+  ])
+}
+
+// Ekor Pro: the player pays `amount` of the demo SKR mint to Ekor's treasury, sponsored like every other tx.
+export async function proTx(player: Address, mint: Address, amount: bigint) {
+  const from = await ata(player, mint)
+  const treasury = await ata(oracle.address, mint)
+  return sponsored([
+    getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: oracle.address, mint, ata: treasury }),
+    getTransferCheckedInstruction({ source: from, mint, destination: treasury, authority: createNoopSigner(player), amount, decimals: 6 }),
+  ])
+}
+// The confirmed transaction moved at least `amount` from the player to the treasury.
+export async function paidPro(sig: string, player: Address, mint: Address, amount: bigint) {
+  const tx: any = await rpc.getTransaction(sig as any, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' } as any).send()
+  if (!tx || tx.meta?.err) return false
+  const treasury = await ata(oracle.address, mint)
+  return tx.transaction.message.instructions.some((ix: any) => ix.parsed?.type === 'transferChecked' && ix.parsed.info.destination === treasury
+    && ix.parsed.info.authority === player && ix.parsed.info.mint === mint && BigInt(ix.parsed.info.tokenAmount.amount) >= amount)
+}
 
 // Gasless player transactions: the server is fee payer and signs first; the app adds the
 // player's signature through Mobile Wallet Adapter and broadcasts.

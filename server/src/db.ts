@@ -63,6 +63,13 @@ const MIGRATIONS = [
   'DELETE FROM chat WHERE rowid NOT IN (SELECT MIN(rowid) FROM chat GROUP BY league_id, player, ts)',
   'CREATE UNIQUE INDEX IF NOT EXISTS chat_once ON chat (league_id, player, ts)',
   'ALTER TABLE push_tokens ADD COLUMN ip TEXT',
+  // Seeker Cup (one entry per Seeker Genesis Token), sponsors, Ekor Pro and API keys for Rug Radar data.
+  'ALTER TABLE leagues ADD COLUMN seeker INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE leagues ADD COLUMN sponsor TEXT',
+  'CREATE TABLE IF NOT EXISTS seeker_entries (league_id INTEGER NOT NULL, sgt TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY (league_id, sgt))',
+  'CREATE TABLE IF NOT EXISTS pro (player TEXT PRIMARY KEY, until INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS pro_paid (sig TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS api_keys (hash TEXT PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)',
 ]
 // In order, each on its own: a step that already ran (duplicate column) or fails never blocks the app.
 const migrated = ready.then(async () => {
@@ -79,7 +86,7 @@ const run = async (sql: string, args: (string | number | null)[]) => {
 }
 
 export type Format = 'top3' | 'winner' | 'fifty' | 'duel'
-export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number; format?: Format; private?: number; creator?: string | null; invite?: string | null }
+export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number; format?: Format; private?: number; creator?: string | null; invite?: string | null; seeker?: number; sponsor?: string | null }
 export type EntryRow = { league_id: number; entry: string; player: string; picks: string; captain: number; bench?: string | null }
 export type ResultRow = { root: string; body: string; hash: string; tx: string | null }
 export type Snap = { token: string; ts: number; price: number; liq: number }
@@ -152,5 +159,25 @@ export const q = {
     const r = await all<{ n: number }>('INSERT INTO rate (key, win, n) VALUES (?, ?, 1) ON CONFLICT (key, win) DO UPDATE SET n = n + 1 RETURNING n', [key, win])
     return Number(r[0]?.n ?? 1)
   },
+  // One entry per SGT in a Seeker Cup: the first wallet to claim an SGT keeps it for that league.
+  claimSeeker: async (league: number, sgt: string, player: string) => {
+    await run('INSERT OR IGNORE INTO seeker_entries (league_id, sgt, player) VALUES (?, ?, ?)', [league, sgt, player])
+    return (await all<{ player: string }>('SELECT player FROM seeker_entries WHERE league_id = ? AND sgt = ?', [league, sgt]))[0]?.player === player
+  },
+  setSeeker: (id: number) => run('UPDATE leagues SET seeker = 1 WHERE id = ?', [id]),
+  proPlayers: async () => new Set((await all<{ player: string }>('SELECT player FROM pro WHERE until > ?', [Date.now()])).map((r) => r.player)),
+  setSponsor: (id: number, name: string | null) => run('UPDATE leagues SET sponsor = ? WHERE id = ?', [name, id]),
+  proUntil: async (player: string) => Number((await all<{ until: number }>('SELECT until FROM pro WHERE player = ?', [player]))[0]?.until ?? 0),
+  // A payment counts once (its signature is the key); each adds `days` from today or from the current end.
+  addPro: async (sig: string, player: string, days: number) => {
+    const fresh = await all<{ sig: string }>('INSERT OR IGNORE INTO pro_paid (sig, player, at) VALUES (?, ?, ?) RETURNING sig', [sig, player, Date.now()])
+    if (!fresh.length) return false
+    const from = Math.max(Date.now(), Number((await all<{ until: number }>('SELECT until FROM pro WHERE player = ?', [player]))[0]?.until ?? 0))
+    await run('INSERT INTO pro (player, until) VALUES (?, ?) ON CONFLICT (player) DO UPDATE SET until = excluded.until', [player, from + days * 86_400_000])
+    return true
+  },
+  addApiKey: (hash: string, name: string) => run('INSERT INTO api_keys (hash, name, at) VALUES (?, ?, ?)', [hash, name, Date.now()]),
+  apiKey: async (hash: string) => (await all<{ name: string }>('SELECT name FROM api_keys WHERE hash = ?', [hash]))[0] ?? null,
+  history: (token: string, from: number) => all<Snap>('SELECT token, ts, price, liq FROM snapshots WHERE token = ? AND ts >= ? ORDER BY ts', [token, from]),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

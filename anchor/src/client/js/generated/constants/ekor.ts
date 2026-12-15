@@ -22,4 +22,6 @@ export const PENDING_VERIFIERS_SEED: ReadonlyUint8Array = new Uint8Array([
   112, 101, 110, 100, 105, 110, 103, 45, 118, 101, 114, 105, 102, 105, 101, 114, 115,
 ])
 
+export const RAKE_SEED: ReadonlyUint8Array = new Uint8Array([114, 97, 107, 101])
+
 export const VERIFIERS_SEED: ReadonlyUint8Array = new Uint8Array([118, 101, 114, 105, 102, 105, 101, 114, 115])

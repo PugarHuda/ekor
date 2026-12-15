@@ -26,18 +26,21 @@ import {
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
+  type ReadonlyAccount,
   type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
 } from '@solana/kit'
 import {
   getAccountMetaFactory,
+  getAddressFromResolvedInstructionAccount,
   type InstructionAccountInput,
   type InstructionAccountInputAddress,
   type InstructionSignerInput,
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from '@solana/kit/program-client-core'
+import { findChallengePda } from '../pdas'
 import { EKOR_PROGRAM_ADDRESS } from '../programs'
 
 export const SETTLE_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([175, 42, 185, 87, 144, 131, 102, 212])
@@ -50,6 +53,7 @@ export type SettleInstruction<
   TProgram extends string = typeof EKOR_PROGRAM_ADDRESS,
   TAccountAuthority extends string | AccountMeta<string> = string,
   TAccountLeague extends string | AccountMeta<string> = string,
+  TAccountChallenge extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -59,6 +63,7 @@ export type SettleInstruction<
         ? ReadonlySignerAccount<TAccountAuthority> & AccountSignerMeta<TAccountAuthority>
         : TAccountAuthority,
       TAccountLeague extends string ? WritableAccount<TAccountLeague> : TAccountLeague,
+      TAccountChallenge extends string ? ReadonlyAccount<TAccountChallenge> : TAccountChallenge,
       ...TRemainingAccounts,
     ]
   >
@@ -94,27 +99,34 @@ export function getSettleInstructionDataCodec(): FixedSizeCodec<SettleInstructio
   return combineCodec(getSettleInstructionDataEncoder(), getSettleInstructionDataDecoder())
 }
 
-export type SettleInput<
+export type SettleAsyncInput<
   TAccountAuthority extends InstructionSignerInput = InstructionSignerInput,
   TAccountLeague extends InstructionAccountInput = InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput = InstructionAccountInput,
 > = {
   authority: TAccountAuthority
   league: TAccountLeague
+  /** not by quietly re-settling (which would keep the challenger's bond). */
+  challenge?: TAccountChallenge
   root: SettleInstructionDataArgs['root']
   resultsHash: SettleInstructionDataArgs['resultsHash']
 }
 
-export function getSettleInstruction<
+export async function getSettleInstructionAsync<
   TAccountAuthority extends InstructionSignerInput,
   TAccountLeague extends InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput,
   TProgramAddress extends Address = typeof EKOR_PROGRAM_ADDRESS,
 >(
-  input: SettleInput<TAccountAuthority, TAccountLeague>,
+  input: SettleAsyncInput<TAccountAuthority, TAccountLeague, TAccountChallenge>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
-): SettleInstruction<
-  TProgramAddress,
-  ResolvedInstructionAccountMeta<TAccountAuthority, InstructionAccountInputAddress<TAccountAuthority>>,
-  ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>
+): Promise<
+  SettleInstruction<
+    TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountAuthority, InstructionAccountInputAddress<TAccountAuthority>>,
+    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+  >
 > {
   // Program address.
   const programAddressInput = config?.programAddress ?? EKOR_PROGRAM_ADDRESS
@@ -127,6 +139,76 @@ export function getSettleInstruction<
   const originalAccounts = {
     authority: { value: input.authority ?? null, isSigner: true, isWritable: false },
     league: { value: input.league ?? null, isSigner: false, isWritable: true },
+    challenge: { value: input.challenge ?? null, isSigner: false, isWritable: false },
+  }
+  const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>
+
+  // Original args.
+  const args = { ...input }
+
+  // Resolve default values.
+  if (!accounts.challenge.value) {
+    accounts.challenge.value = await findChallengePda(
+      { league: getAddressFromResolvedInstructionAccount('league', accounts.league.value) },
+      { programAddress },
+    )
+  }
+
+  return Object.freeze({
+    accounts: [
+      getAccountMeta('authority', accounts.authority),
+      getAccountMeta('league', accounts.league),
+      getAccountMeta('challenge', accounts.challenge),
+    ],
+    data: getSettleInstructionDataEncoder().encode(args as SettleInstructionDataArgs),
+    programAddress,
+  } as SettleInstruction<
+    TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountAuthority, InstructionAccountInputAddress<TAccountAuthority>>,
+    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+  >)
+}
+
+export type SettleInput<
+  TAccountAuthority extends InstructionSignerInput = InstructionSignerInput,
+  TAccountLeague extends InstructionAccountInput = InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput = InstructionAccountInput,
+> = {
+  authority: TAccountAuthority
+  league: TAccountLeague
+  /** not by quietly re-settling (which would keep the challenger's bond). */
+  challenge: TAccountChallenge
+  root: SettleInstructionDataArgs['root']
+  resultsHash: SettleInstructionDataArgs['resultsHash']
+}
+
+export function getSettleInstruction<
+  TAccountAuthority extends InstructionSignerInput,
+  TAccountLeague extends InstructionAccountInput,
+  TAccountChallenge extends InstructionAccountInput,
+  TProgramAddress extends Address = typeof EKOR_PROGRAM_ADDRESS,
+>(
+  input: SettleInput<TAccountAuthority, TAccountLeague, TAccountChallenge>,
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
+): SettleInstruction<
+  TProgramAddress,
+  ResolvedInstructionAccountMeta<TAccountAuthority, InstructionAccountInputAddress<TAccountAuthority>>,
+  ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+  ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
+> {
+  // Program address.
+  const programAddressInput = config?.programAddress ?? EKOR_PROGRAM_ADDRESS
+  const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address
+
+  // Account meta helper.
+  const getAccountMeta = getAccountMetaFactory(programAddress, 'programId')
+
+  // Original accounts.
+  const originalAccounts = {
+    authority: { value: input.authority ?? null, isSigner: true, isWritable: false },
+    league: { value: input.league ?? null, isSigner: false, isWritable: true },
+    challenge: { value: input.challenge ?? null, isSigner: false, isWritable: false },
   }
   const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>
 
@@ -134,13 +216,18 @@ export function getSettleInstruction<
   const args = { ...input }
 
   return Object.freeze({
-    accounts: [getAccountMeta('authority', accounts.authority), getAccountMeta('league', accounts.league)],
+    accounts: [
+      getAccountMeta('authority', accounts.authority),
+      getAccountMeta('league', accounts.league),
+      getAccountMeta('challenge', accounts.challenge),
+    ],
     data: getSettleInstructionDataEncoder().encode(args as SettleInstructionDataArgs),
     programAddress,
   } as SettleInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<TAccountAuthority, InstructionAccountInputAddress<TAccountAuthority>>,
-    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>
+    ResolvedInstructionAccountMeta<TAccountLeague, InstructionAccountInputAddress<TAccountLeague>>,
+    ResolvedInstructionAccountMeta<TAccountChallenge, InstructionAccountInputAddress<TAccountChallenge>>
   >)
 }
 
@@ -152,6 +239,8 @@ export type ParsedSettleInstruction<
   accounts: {
     authority: TAccountMetas[0]
     league: TAccountMetas[1]
+    /** not by quietly re-settling (which would keep the challenger's bond). */
+    challenge: TAccountMetas[2]
   }
   data: SettleInstructionData
 }
@@ -159,10 +248,10 @@ export type ParsedSettleInstruction<
 export function parseSettleInstruction<TProgram extends string, TAccountMetas extends readonly AccountMeta[]>(
   instruction: Instruction<TProgram> & InstructionWithAccounts<TAccountMetas> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedSettleInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 2) {
+  if (instruction.accounts.length < 3) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 2,
+      expectedAccountMetas: 3,
     })
   }
   let accountIndex = 0
@@ -173,7 +262,7 @@ export function parseSettleInstruction<TProgram extends string, TAccountMetas ex
   }
   return {
     programAddress: instruction.programAddress,
-    accounts: { authority: getNextAccount(), league: getNextAccount() },
+    accounts: { authority: getNextAccount(), league: getNextAccount(), challenge: getNextAccount() },
     data: getSettleInstructionDataDecoder().decode(instruction.data),
   }
 }

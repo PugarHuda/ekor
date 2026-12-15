@@ -42,6 +42,7 @@ import {
   getEntryCodec,
   getLeagueCodec,
   getPendingVerifiersCodec,
+  getRakeCodec,
   getVerifiersCodec,
   type Attestation,
   type AttestationArgs,
@@ -55,6 +56,8 @@ import {
   type LeagueArgs,
   type PendingVerifiers,
   type PendingVerifiersArgs,
+  type Rake,
+  type RakeArgs,
   type Verifiers,
   type VerifiersArgs,
 } from '../accounts'
@@ -70,9 +73,10 @@ import {
   getProposeVerifiersInstructionAsync,
   getResolveChallengeInstructionAsync,
   getSetBenchInstructionAsync,
-  getSettleInstruction,
+  getSettleInstructionAsync,
   getSetVerifiersInstructionAsync,
   getSwapPickInstructionAsync,
+  getTakeRakeInstructionAsync,
   parseApplyVerifiersInstruction,
   parseAttestInstruction,
   parseClaimInstruction,
@@ -87,6 +91,7 @@ import {
   parseSettleInstruction,
   parseSetVerifiersInstruction,
   parseSwapPickInstruction,
+  parseTakeRakeInstruction,
   type ApplyVerifiersInput,
   type AttestInput,
   type ClaimAsyncInput,
@@ -109,14 +114,16 @@ import {
   type ParsedSettleInstruction,
   type ParsedSetVerifiersInstruction,
   type ParsedSwapPickInstruction,
+  type ParsedTakeRakeInstruction,
   type ProposeVerifiersAsyncInput,
   type ResolveChallengeAsyncInput,
   type SetBenchAsyncInput,
-  type SettleInput,
+  type SettleAsyncInput,
   type SetVerifiersAsyncInput,
   type SwapPickAsyncInput,
+  type TakeRakeAsyncInput,
 } from '../instructions'
-import { findBenchPda, findChallengePda, findEntryPda, findPendingPda, findVerifiersPda } from '../pdas'
+import { findBenchPda, findChallengePda, findEntryPda, findPendingPda, findRakePda, findVerifiersPda } from '../pdas'
 
 export const EKOR_PROGRAM_ADDRESS =
   '8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c' as Address<'8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c'>
@@ -128,6 +135,7 @@ export enum EkorAccount {
   Entry,
   League,
   PendingVerifiers,
+  Rake,
   Verifiers,
 }
 
@@ -190,6 +198,15 @@ export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | Read
   if (
     containsBytes(
       data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([175, 169, 184, 208, 17, 47, 18, 1])),
+      0,
+    )
+  ) {
+    return EkorAccount.Rake
+  }
+  if (
+    containsBytes(
+      data,
       fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([15, 187, 71, 10, 168, 208, 133, 198])),
       0,
     )
@@ -217,6 +234,7 @@ export enum EkorInstruction {
   SetVerifiers,
   Settle,
   SwapPick,
+  TakeRake,
 }
 
 export function identifyEkorInstruction(
@@ -349,6 +367,15 @@ export function identifyEkorInstruction(
   ) {
     return EkorInstruction.SwapPick
   }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([195, 115, 181, 1, 175, 85, 171, 37])),
+      0,
+    )
+  ) {
+    return EkorInstruction.TakeRake
+  }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, {
     instructionData: data,
     programName: 'ekor',
@@ -370,6 +397,7 @@ export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPt
   | ({ instructionType: EkorInstruction.SetVerifiers } & ParsedSetVerifiersInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Settle } & ParsedSettleInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.SwapPick } & ParsedSwapPickInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.TakeRake } & ParsedTakeRakeInstruction<TProgram>)
 
 export function parseEkorInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
@@ -432,6 +460,10 @@ export function parseEkorInstruction<TProgram extends string>(
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.SwapPick, ...parseSwapPickInstruction(instruction) }
     }
+    case EkorInstruction.TakeRake: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.TakeRake, ...parseTakeRakeInstruction(instruction) }
+    }
     default:
       throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, {
         instructionType: instructionType as string,
@@ -457,6 +489,7 @@ export type EkorPluginAccounts = {
   league: ReturnType<typeof getLeagueCodec> & SelfFetchFunctions<LeagueArgs, League>
   pendingVerifiers: ReturnType<typeof getPendingVerifiersCodec> &
     SelfFetchFunctions<PendingVerifiersArgs, PendingVerifiers>
+  rake: ReturnType<typeof getRakeCodec> & SelfFetchFunctions<RakeArgs, Rake>
   verifiers: ReturnType<typeof getVerifiersCodec> & SelfFetchFunctions<VerifiersArgs, Verifiers>
 }
 
@@ -510,13 +543,17 @@ export type EkorPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSetVerifiersInstructionAsync> & SelfPlanAndSendFunctions
   settle: (
-    input: SettleInput,
+    input: SettleAsyncInput,
     config?: { programAddress?: Address | HasAddress },
-  ) => ReturnType<typeof getSettleInstruction> & SelfPlanAndSendFunctions
+  ) => ReturnType<typeof getSettleInstructionAsync> & SelfPlanAndSendFunctions
   swapPick: (
     input: SwapPickAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSwapPickInstructionAsync> & SelfPlanAndSendFunctions
+  takeRake: (
+    input: TakeRakeAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getTakeRakeInstructionAsync> & SelfPlanAndSendFunctions
 }
 
 export type EkorPluginPdas = {
@@ -525,6 +562,7 @@ export type EkorPluginPdas = {
   verifiers: typeof findVerifiersPda
   pending: typeof findPendingPda
   bench: typeof findBenchPda
+  rake: typeof findRakePda
 }
 
 export type EkorPluginRequirements = ClientWithRpc<GetAccountInfoApi & GetMultipleAccountsApi> &
@@ -543,6 +581,7 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
           entry: addSelfFetchFunctions(client, getEntryCodec()),
           league: addSelfFetchFunctions(client, getLeagueCodec()),
           pendingVerifiers: addSelfFetchFunctions(client, getPendingVerifiersCodec()),
+          rake: addSelfFetchFunctions(client, getRakeCodec()),
           verifiers: addSelfFetchFunctions(client, getVerifiersCodec()),
         },
         instructions: {
@@ -634,7 +673,7 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
           settle: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
-              getSettleInstruction(input, {
+              getSettleInstructionAsync(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -642,6 +681,13 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             addSelfPlanAndSendFunctions(
               client,
               getSwapPickInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          takeRake: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getTakeRakeInstructionAsync(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -657,6 +703,8 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             findPendingPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           bench: (seeds, pdaConfig) =>
             findBenchPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          rake: (seeds, pdaConfig) =>
+            findRakePda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
         },
         identifyAccount: identifyEkorAccount,
         identifyInstruction: identifyEkorInstruction,

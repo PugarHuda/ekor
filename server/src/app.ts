@@ -23,8 +23,9 @@ app.onError((e, c) => {
 
 const status = async (l: LeagueRow, now = Date.now()) => (now < l.lock_ts ? 'open' : now < l.end_ts ? 'live' : (await q.result(l.id)) ? 'settled' : 'ended')
 const view = async (l: LeagueRow) => ({
-  id: l.id, name: l.name, address: l.address, entryFee: l.entry_fee, lockTs: l.lock_ts, endTs: l.end_ts, requireSgt: !!l.require_sgt,
+  id: l.id, name: l.name, address: l.address, entryFee: l.entry_fee, lockTs: l.lock_ts, endTs: l.end_ts, requireSgt: !!l.require_sgt || !!l.seeker,
   status: await status(l), entries: (await q.entries(l.id)).length, format: l.format ?? 'top3', private: !!l.private,
+  seeker: !!l.seeker, sponsor: l.sponsor ?? null,
 })
 // A private league answers only to its invite key (carried by its QR code and share link), so ids can't be guessed.
 const mustLeague = async (id: string, key?: string | null, admin = false) => {
@@ -64,14 +65,16 @@ app.post('/leagues', async (c) => {
   if (entryFee === null) return c.json({ error: 'entry fee must be free, 10 or 50 SKR' }, 400)
   if (!(startsInMin >= 30 && startsInMin <= 2 * 1440) || !(days >= 1 && days <= 7)) return c.json({ error: 'start within 30 min to 2 days, run 1 to 7 days' }, 400)
   const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
-  if (recent.some((l) => l.creator === creator)) return c.json({ error: 'one new league per wallet per day' }, 429)
+  // Ekor Pro: up to ten private leagues a day instead of one.
+  const perDay = (await q.proUntil(creator)) > Date.now() ? 10 : 1
+  if (recent.filter((l) => l.creator === creator).length >= perDay) return c.json({ error: perDay > 1 ? 'ten new leagues per day with Ekor Pro' : 'one new league per wallet per day (ten with Ekor Pro)' }, 429)
   if (recent.length >= 40) return c.json({ error: 'Ekor has opened enough leagues today. Try again tomorrow.' }, 429)
   // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
   const ip = c.req.header('x-real-ip') ?? 'local' // set by Vercel's edge, not by the client
   const createPrivate = async () => {
-    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > 3) throw new Error('three new leagues per day from one network')
+    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > (perDay > 1 ? 10 : 3)) throw new Error('too many new leagues from one network today')
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
-    if (recent.some((l) => l.creator === creator) || recent.length >= 40) throw new Error('league limit reached for today')
+    if (recent.filter((l) => l.creator === creator).length >= perDay || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
     return openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT, entryFee, maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
   }
@@ -281,14 +284,17 @@ const SGT_GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 const MAINNET = process.env.MAINNET_RPC_URL ?? 'https://api.mainnet-beta.solana.com'
 const rpcCall = async (method: string, params: unknown[]) =>
   (await (await fetch(MAINNET, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result
-app.get('/sgt/:owner', async (c) => {
-  const owner = address(c.req.param('owner'))
+async function sgtOf(owner: Address): Promise<string | null> {
   const accs = await rpcCall('getTokenAccountsByOwner', [owner, { programId: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' }, { encoding: 'jsonParsed' }])
   const mints: string[] = (accs?.value ?? []).map((a: any) => a.account.data.parsed.info).filter((i: any) => i.tokenAmount.amount === '1' && i.tokenAmount.decimals === 0).map((i: any) => i.mint)
-  if (!mints.length) return c.json({ sgt: false })
+  if (!mints.length) return null
   const infos = await rpcCall('getMultipleAccounts', [mints.slice(0, 100), { encoding: 'jsonParsed' }])
   const i = (infos?.value ?? []).findIndex((m: any) => m?.data?.parsed?.info?.extensions?.some((e: any) => e.extension === 'tokenGroupMember' && e.state.group === SGT_GROUP))
-  return c.json(i < 0 ? { sgt: false } : { sgt: true, mint: mints[i] })
+  return i < 0 ? null : mints[i]
+}
+app.get('/sgt/:owner', async (c) => {
+  const mint = await sgtOf(address(c.req.param('owner')))
+  return c.json(mint ? { sgt: true, mint } : { sgt: false })
 })
 
 // Gasless transactions: the server builds and co-signs, the wallet adds the player's signature.
@@ -302,6 +308,13 @@ app.post('/leagues/:id/enter-tx', async (c) => {
   // The Seeker Cup goes further: one entry per Seeker Genesis Token, checked onchain.
   try { address(String(player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
   if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 6) return c.json({ error: 'six entries per day from one network' }, 429)
+  // Seeker Cup: one entry per Seeker Genesis Token. SGTs live on mainnet, so on devnet the server checks the
+  // wallet's mainnet SGT; on mainnet the program checks it itself (require_sgt, sgt.rs).
+  if (l.seeker) {
+    const sgt = await sgtOf(address(player))
+    if (!sgt) return c.json({ error: 'The Seeker Cup is for Seeker owners: no Seeker Genesis Token in this wallet' }, 403)
+    if (!(await q.claimSeeker(l.id, sgt, player))) return c.json({ error: 'This Seeker Genesis Token is already in the Seeker Cup' }, 403)
+  }
   const tx = await chain.enterTx(address(l.address!), address(player), picks.map((p) => address(p)), captain, bench ? address(bench) : undefined)
   if (l.private) await q.invite(l.id, player)
   return c.json({ tx })
@@ -526,6 +539,72 @@ app.post('/leagues/:id/sync', async (c) => {
   return c.json({ ok: true })
 })
 
+// --- Ekor Pro: 50 devnet SKR for 30 days of earlier rug alerts and more private leagues ---
+const PRO_PRICE = 50_000_000n, PRO_DAYS = 30
+app.get('/pro/:player', async (c) => {
+  const until = await q.proUntil(c.req.param('player'))
+  return c.json({ active: until > Date.now(), until, price: PRO_PRICE.toString(), days: PRO_DAYS, perks: ['Rug alerts at 25% liquidity lost, not 50%', 'Ten private leagues a day, not one'] })
+})
+app.post('/pro/tx', async (c) => {
+  const b = await c.req.json<{ player?: string }>().catch(() => ({}) as any)
+  let player: Address
+  try { player = address(String(b.player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
+  return c.json({ tx: await chain.proTx(player, address(process.env.MINT!), PRO_PRICE), amount: PRO_PRICE.toString() })
+})
+app.post('/pro/confirm', async (c) => {
+  const b = await c.req.json<{ player?: string; sig?: string }>().catch(() => ({}) as any)
+  let player: Address
+  try { player = address(String(b.player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
+  const sig = String(b.sig ?? '')
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return c.json({ error: 'not a transaction signature' }, 400)
+  if (!(await chain.paidPro(sig, player, address(process.env.MINT!), PRO_PRICE))) return c.json({ error: 'no Ekor Pro payment from this wallet in that transaction' }, 400)
+  if (!(await q.addPro(sig, player, PRO_DAYS))) return c.json({ error: 'this payment was already counted' }, 409)
+  return c.json({ active: true, until: await q.proUntil(player) })
+})
+
+// --- Rug Radar data API, for wallets, launchpads and bots: an API key from Ekor, 120 requests a minute ---
+app.use('/v1/*', async (c, next) => {
+  const key = c.req.header('x-api-key') ?? ''
+  const hash = createHash('sha256').update(key).digest('hex')
+  if (!key || !(await q.apiKey(hash))) return c.json({ error: 'send an Ekor API key in the x-api-key header' }, 401)
+  if ((await q.hit(`api:${hash.slice(0, 16)}`, 60_000)) > 120) return c.json({ error: '120 requests a minute per key' }, 429)
+  await next()
+})
+const mintOf = (s: string) => { try { return address(s) } catch { return null } }
+app.get('/v1/token/:addr', async (c) => {
+  const t = mintOf(c.req.param('addr'))
+  if (!t) return c.json({ error: 'not a Solana token address' }, 400)
+  const [info, snaps] = await Promise.all([tokenCard(t), q.history(t, Date.now() - 7 * 86_400_000)])
+  const first = snaps[0], last = snaps[snaps.length - 1]
+  return c.json({ ...info, token: t, liquidityKept7d: first?.liq ? Math.round((last.liq / first.liq) * 100) : null, snapshots: snaps.length })
+})
+app.get('/v1/history/:addr', async (c) => {
+  const t = mintOf(c.req.param('addr'))
+  if (!t) return c.json({ error: 'not a Solana token address' }, 400)
+  const days = Math.min(30, Math.max(1, Number(c.req.query('days') ?? 7)))
+  return c.json({ token: t, every: '15 minutes', snapshots: (await q.history(t, Date.now() - days * 86_400_000)).map(({ ts, price, liq }) => ({ ts, price, liq })) })
+})
+
+// --- public pages: what the dApp Store listing links to ---
+const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;background:#0F3D2E;color:#F1EEDF;font:17px/1.55 system-ui,sans-serif}main{max-width:44rem;margin:0 auto;padding:2rem 1.25rem}a{color:#FFCC33}h1,h2{line-height:1.15}h1{font-size:2.4rem}</style></head><body><main>${body}</main></body></html>`
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const md = (src: string) => src.split(/\n{2,}/).map((b) => {
+  const t = esc(b.trim()).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>')
+  if (t.startsWith('# ')) return `<h1>${t.slice(2)}</h1>`
+  if (t.startsWith('## ')) return `<h2>${t.slice(3)}</h2>`
+  if (/^- /m.test(t)) return `<ul>${t.split(/\n- ?/).map((x) => x.replace(/^- /, '')).filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>`
+  return `<p>${t.replace(/\n/g, ' ')}</p>`
+}).join('\n')
+const legal = (f: string) => readFileSync(join(process.cwd(), 'legal', f), 'utf8')
+app.get('/privacy', (c) => c.html(page('Ekor privacy policy', md(legal('PRIVACY.md')))))
+app.get('/terms', (c) => c.html(page('Ekor terms of use', md(legal('TERMS.md')))))
+app.get('/', (c) => c.html(page('Ekor: a weekly fantasy league for long-tail Solana tokens', `<h1>Ekor</h1>
+<p>Draft five long-tail Solana tokens. The ones still standing after seven days win the pot. Every pick is scored on CoinGecko data and written to Solana.</p>
+<p><a href="https://github.com/PugarHuda/ekor/releases/latest">Download the Android app</a> · <a href="https://github.com/PugarHuda/ekor">Source code</a></p>
+<p>Questions or problems: <a href="https://github.com/PugarHuda/ekor/issues">open an issue</a>.</p>
+<p><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a></p>
+<p>Data powered by <a href="https://www.coingecko.com/en/api/?utm_source=ekor&amp;utm_medium=referral">CoinGecko API</a>.</p>`)))
+
 // --- admin and cron, both behind a bearer secret ---
 const bearer = (secret: string | undefined) => async (c: any, next: () => Promise<void>) => {
   const want = Buffer.from(`Bearer ${secret ?? ''}`)
@@ -561,6 +640,21 @@ export async function openLeague(b: NewLeague) {
   return (await q.league(id))!
 }
 
+app.post('/admin/leagues/:id/sponsor', async (c) => {
+  const b = await c.req.json<{ name?: string | null }>().catch(() => ({}) as any)
+  const name = b.name ? String(b.name).trim().slice(0, 40) : null
+  const l = await mustLeague(c.req.param('id'), null, true)
+  await q.setSponsor(l.id, name)
+  return c.json(await view((await q.league(l.id))!))
+})
+app.post('/admin/api-keys', async (c) => {
+  const b = await c.req.json<{ name?: string }>().catch(() => ({}) as any)
+  const name = String(b.name ?? '').trim().slice(0, 60)
+  if (!name) return c.json({ error: 'name the key holder' }, 400)
+  const key = `ekor_${randomBytes(24).toString('base64url')}`
+  await q.addApiKey(createHash('sha256').update(key).digest('hex'), name)
+  return c.json({ key, name }) // shown once; only its hash is stored
+})
 app.post('/admin/leagues', async (c) => {
   try {
     return c.json(await view(await openLeague(await c.req.json<NewLeague>())))
@@ -576,9 +670,15 @@ async function rollover() {
   const pot = process.env.AUTO_LEAGUE_POT
   if (!pot) return
   const leagues = await q.leagues()
-  const weekly = leagues.filter((l) => !l.private)
-  if (weekly.some((l) => l.lock_ts > Date.now() + 3_600_000)) return
-  await openLeague({ name: `Weekly League #${weekly.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot })
+  const weekly = leagues.filter((l) => !l.private && !l.seeker)
+  if (!weekly.some((l) => l.lock_ts > Date.now() + 3_600_000))
+    await openLeague({ name: `Weekly League #${weekly.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot })
+  // The Seeker Cup runs beside it: one entry per Seeker Genesis Token, so wallets can't be farmed for the pot.
+  const cups = leagues.filter((l) => l.seeker)
+  if (!cups.some((l) => l.lock_ts > Date.now() + 3_600_000)) {
+    const cup = await openLeague({ name: `Seeker Cup #${cups.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot, requireSgt: !!process.env.RPC_URL?.includes('mainnet') })
+    await q.setSeeker(cup.id)
+  }
 }
 
 // --- jobs ---
@@ -605,8 +705,11 @@ async function syncEntries(l: LeagueRow) {
 
 async function settleOne(l: LeagueRow, allowGaps = false) {
   await syncEntries(l)
-  const r = await results(l, await chain.pot(address(l.address!)), Date.now(), allowGaps)
+  // Payouts leave room for Ekor's 5% of the entry fees, taken right after the results are posted.
+  const rake = await chain.rakeOf(address(l.address!))
+  const r = await results(l, (await chain.pot(address(l.address!))) - rake.pending, Date.now(), allowGaps)
   const tx = await chain.settle(address(l.address!), r.root, new Uint8Array(r.hash))
+  await chain.takeRake(address(l.address!)).catch((e) => console.error(`league ${l.id} rake: ${e.message}`))
   await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
   // The oracle is one of the verifiers; the independent CI verifier (and the admin key if needed) add theirs.
   await chain.attest(address(l.address!)).catch((e) => console.error(`league ${l.id} not attested: ${e.message}`))
@@ -620,6 +723,7 @@ async function pushAlerts() {
   const tokens = pushEnabled ? await q.pushTokens() : []
   const chats = telegramEnabled ? await q.tgChats() : []
   if (!tokens.length && !chats.length) return
+  const pros = await q.proPlayers()
   const byPlayer = new Map<string, string[]>()
   for (const t of tokens) byPlayer.set(t.player, [...(byPlayer.get(t.player) ?? []), t.token])
   const chatsOf = new Map<string, string[]>()
@@ -638,7 +742,7 @@ async function pushAlerts() {
     for (const [i, r] of b.rows.entries()) {
       if (!byPlayer.has(r.player) && !chatsOf.has(r.player)) continue
       if (st === 'live') {
-        for (const t of r.tokens.filter((t: { kept: number }) => t.kept < 50))
+        for (const t of r.tokens.filter((t: { kept: number }) => t.kept < (pros.has(r.player) ? 75 : 50))) // Pro hears it earlier
           if (await q.pushOnce(r.player, l.id, `drain:${t.token}`))
             await send(r.player, `${t.symbol} lost ${100 - t.kept}% of its liquidity`, t.kept < 20 ? `It counts as a rug now. ${name}` : `Below 20% it counts as a rug and costs 60 points. ${name}`, l.id)
         if (await q.pushOnce(r.player, l.id, `rank:${i + 1}`) && i + 1 <= 3)

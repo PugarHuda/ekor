@@ -77,6 +77,8 @@ export const EKOR_ERROR__SWAP_DUPLICATE = 0x178c // 6028
 export const EKOR_ERROR__BAD_INDEX = 0x178d // 6029
 /** TimelockActive: The new verifier set is still in its timelock */
 export const EKOR_ERROR__TIMELOCK_ACTIVE = 0x178e // 6030
+/** Overflow: Amount overflow */
+export const EKOR_ERROR__OVERFLOW = 0x178f // 6031
 
 export type EkorError =
   | typeof EKOR_ERROR__ALREADY_CLAIMED
@@ -101,6 +103,7 @@ export type EkorError =
   | typeof EKOR_ERROR__NOT_FINAL
   | typeof EKOR_ERROR__NOT_IN_DISPUTE_WINDOW
   | typeof EKOR_ERROR__NOT_VERIFIER
+  | typeof EKOR_ERROR__OVERFLOW
   | typeof EKOR_ERROR__PROOF_TOO_LONG
   | typeof EKOR_ERROR__RESOLVE_NOT_DUE
   | typeof EKOR_ERROR__RESOLVE_TOO_LATE
@@ -136,6 +139,7 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__NOT_FINAL]: `Results are not final yet`,
     [EKOR_ERROR__NOT_IN_DISPUTE_WINDOW]: `Results can only be challenged inside the dispute window`,
     [EKOR_ERROR__NOT_VERIFIER]: `Not one of this oracle's verifiers`,
+    [EKOR_ERROR__OVERFLOW]: `Amount overflow`,
     [EKOR_ERROR__PROOF_TOO_LONG]: `Proof is too long`,
     [EKOR_ERROR__RESOLVE_NOT_DUE]: `The oracle still has time to answer this challenge`,
     [EKOR_ERROR__RESOLVE_TOO_LATE]: `The oracle's time to answer this challenge is over`,

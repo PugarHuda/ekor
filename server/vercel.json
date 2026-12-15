@@ -9,7 +9,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 60,
-      "includeFiles": "fonts/**"
+      "includeFiles": "{fonts,legal}/**"
     },
     "api/tick.mjs": {
       "maxDuration": 60,
