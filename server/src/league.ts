@@ -17,8 +17,8 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const tokens = [...new Set([...entries.flatMap((e) => JSON.parse(e.picks) as string[]), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
   const snaps = now < l.lock_ts ? [] : await q.snapsOf(tokens, l.lock_ts, Math.min(now, l.end_ts))
   const within = (t: string, from: number, to: number) => snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to)
-  // An empty window (first minutes after lock, a missed tick) falls back to the nearest snapshot instead of
-  // reading as zero liquidity. Deterministic for a given snapshot set, so a rebuilt result matches the settled one.
+  // Live board only: an empty window (first minutes after lock, a missed tick) falls back to the nearest snapshot
+  // instead of reading as zero liquidity. Final results use the strict windows; results() refuses to pay on gaps.
   const live = (t: string, from: number, to: number, edge: 'first' | 'last') => {
     const w = within(t, from, to)
     const all = snaps.filter((s) => s.token === t)
@@ -28,7 +28,7 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const get = (t: string) => {
     if (!obs.has(t))
       obs.set(t, now >= l.end_ts
-        ? { start: live(t, l.lock_ts, l.lock_ts + START_WINDOW, 'first'), end: live(t, l.end_ts - END_WINDOW, l.end_ts, 'last') }
+        ? { start: median(within(t, l.lock_ts, l.lock_ts + START_WINDOW)), end: median(within(t, l.end_ts - END_WINDOW, l.end_ts)) }
         : { start: live(t, l.lock_ts, l.lock_ts + START_WINDOW, 'first'), end: live(t, now - H, now, 'last') })
     return obs.get(t)!
   }
@@ -56,20 +56,21 @@ export async function board(l: LeagueRow, now = Date.now()) {
 const enc = getAddressEncoder()
 
 // Final results: everything needed to re-check the payout, hashed, plus the merkle tree the program verifies.
-// waitForData: settleDue passes it during a grace period after the end, so an oracle outage delays settlement
-// instead of scoring a token with no snapshots at all as a rug. After the grace it settles on what it has.
-export async function results(l: LeagueRow, pot: bigint, now = Date.now(), waitForData = false) {
+// Fails closed: a picked token with an empty start or end window (an oracle outage) blocks settlement, because
+// it would read as price 0 and score like a rug. Only an admin can settle anyway (allowGaps), and the gaps are
+// written into the published results. Verifying an already settled result passes allowGaps to rebuild it as posted.
+export async function results(l: LeagueRow, pot: bigint, now = Date.now(), allowGaps = false) {
   const b = await board(l, now)
   const picked = new Set(b.rows.filter((r) => !r.invalid).flatMap((r) => r.picks)) // the Index alone never blocks a payout
   const gaps = Object.entries(b.prices).filter(([t, o]) => picked.has(t) && (!o.start.price || !o.end.price)).map(([t]) => t)
-  if (waitForData && gaps.length) throw new Error(`no snapshots in the start or end window for ${gaps.length} token(s); not settling yet`)
+  if (!allowGaps && gaps.length) throw new Error(`no snapshots in the start or end window for ${gaps.length} token(s); not settling yet`)
   const pay = payouts(b.rows.filter((r) => !r.invalid).map((r) => ({ entry: r.entry, score: r.score })), pot)
   const winners = [...pay].map(([entry, amount]) => ({ entry, amount }))
   const tree = build(winners.map((w) => leaf(new Uint8Array(enc.encode(w.entry as Address)), w.amount)))
   const body = JSON.stringify({
     league: l.id, address: l.address, pot: pot.toString(), lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW,
     prices: b.prices, board: b.rows.map((r) => ({ entry: r.entry, player: r.player, picks: r.picks, captain: r.captain, invalid: r.invalid, score: r.score })),
-    winners: winners.map((w) => ({ entry: w.entry, amount: w.amount.toString() })),
+    gaps, winners: winners.map((w) => ({ entry: w.entry, amount: w.amount.toString() })),
     root: Buffer.from(tree.root).toString('hex'),
   })
   const hash = createHash('sha256').update(body).digest()

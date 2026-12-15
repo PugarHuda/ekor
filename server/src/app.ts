@@ -121,7 +121,7 @@ app.post('/leagues/:id/claim-tx', async (c) => {
   const body = JSON.parse(r.body)
   const w = body.winners.find((x: any) => x.entry === entry)
   if (!w) return c.json({ error: 'this entry did not win' }, 400)
-  const rebuilt = await results(l, BigInt(body.pot), l.end_ts)
+  const rebuilt = await results(l, BigInt(body.pot), l.end_ts, true)
   if (Buffer.from(rebuilt.root).toString('hex') !== r.root) return c.json({ error: 'results do not match the onchain root' }, 500)
   const proof = rebuilt.proof(entry)
   return c.json({ tx: await chain.claimTx(address(l.address!), address(entry), address(player), BigInt(w.amount), proof), amount: w.amount })
@@ -201,23 +201,31 @@ async function syncEntries(l: LeagueRow) {
     await q.upsertEntry({ league_id: l.id, entry: e.entry, player: e.player, picks: JSON.stringify(e.picks), captain: e.captain })
 }
 
-const SETTLE_GRACE = 6 * 3_600_000
+async function settleOne(l: LeagueRow, allowGaps = false) {
+  await syncEntries(l)
+  const r = await results(l, await chain.pot(address(l.address!)), Date.now(), allowGaps)
+  const tx = await chain.settle(address(l.address!), r.root, new Uint8Array(r.hash))
+  await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
+  console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
+}
 
 async function settleDue() {
   const now = Date.now()
   for (const l of await q.leagues()) {
     if (now < l.end_ts || (await q.result(l.id)) || !l.address) continue
-    try {
-      await syncEntries(l)
-      const r = await results(l, await chain.pot(address(l.address)), now, now < l.end_ts + SETTLE_GRACE)
-      const tx = await chain.settle(address(l.address), r.root, new Uint8Array(r.hash))
-      await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
-      console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
-    } catch (e: any) {
-      console.error(`league ${l.id} not settled: ${e.message}`) // one league's problem never blocks the others
-    }
+    // One league's problem never blocks the others; a data gap waits for an admin decision.
+    await settleOne(l).catch((e) => console.error(`league ${l.id} not settled: ${e.message}`))
   }
 }
+
+// Settles a league whose windows have gaps, after an admin has looked at them. The gaps are published with the results.
+app.post('/admin/leagues/:id/settle', async (c) => {
+  const l = await mustLeague(c.req.param('id'))
+  if (Date.now() < l.end_ts || (await q.result(l.id)) || !l.address) return c.json({ error: 'league is not due for settlement' }, 409)
+  const { allowGaps } = await c.req.json<{ allowGaps?: boolean }>().catch(() => ({ allowGaps: false }))
+  await settleOne(l, !!allowGaps)
+  return c.json(JSON.parse((await q.result(l.id))!.body))
+})
 
 // One pass of every job: snapshot prices, sync entries from chain, settle ended leagues.
 export async function tick() {
