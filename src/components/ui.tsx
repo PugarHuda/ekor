@@ -175,13 +175,14 @@ export function useTick(ms = 1000) {
   return now
 }
 // Only this Text re-renders each second, not the screen around it.
+// Seconds tick only in the last hour; before that it moves once a minute, so the screen can rest.
 export function Tote({ until, prefix = '', ...p }: TextProps & { f?: Face; until: number; prefix?: string }) {
-  const now = useTick()
+  const now = useTick(until - Date.now() < 3_600_000 ? 1000 : 30_000)
   return <T {...p}>{prefix + tote(until, now)}</T>
 }
 export const tote = (until: number, now: number) => {
   const s = Math.max(0, Math.floor((until - now) / 1000))
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
   const p = (n: number) => String(n).padStart(2, '0')
-  return d ? `${d}d ${p(h)}:${p(m)}` : `${p(h)}:${p(m)}:${p(x)}`
+  return d ? `${d}d ${h}h ${p(m)}m` : h ? `${h}h ${p(m)}m` : `${p(m)}:${p(x)}`
 }

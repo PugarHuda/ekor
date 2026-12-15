@@ -240,7 +240,8 @@ app.get('/badges/:file', async (c) => {
 app.get('/radar/:id', async (c) => {
   const id = c.req.param('id')
   const weekly = (await q.leagues()).filter((x) => !x.private)
-  const l = id === 'latest' ? weekly.find((x) => x.lock_ts <= Date.now()) ?? weekly[0] : await mustLeague(id, c.req.query('k'))
+  // The longest-running league has the most to show: the latest that locked, or else the oldest still drafting.
+  const l = id === 'latest' ? weekly.find((x) => x.lock_ts <= Date.now()) ?? [...weekly].sort((a, b) => a.created_at - b.created_at)[0] : await mustLeague(id, c.req.query('k'))
   if (!l) return c.json({ error: 'no league yet' }, 404)
   return c.json(await radar(l))
 })
