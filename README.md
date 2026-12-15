@@ -66,12 +66,12 @@ Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a 
 - **Camera**: scan a friend's league invite (`ekor://league/<id>`) to join, or scan any Solana token's QR code (a bare mint address or a `solana:` link with `spl-token`) to get its safety card before you buy or draft it: mint and freeze authority, top-10 holders, 24h buys against sells, GT score and a 7-day chart, plus whether it is in this week's draft pool.
 ## Business model
 
-Today Ekor earns nothing: it funds the weekly pot, pays every network fee and mints the badges. The plan, in order:
+Today Ekor earns nothing real: everything is on devnet. All four are built and running on devnet:
 
-1. **Rake on paid leagues.** 5% of entry fees in private leagues goes to Ekor before the pot is split, shown on the league ("pot 95%, Ekor 5%"). It is one fee field the program applies at settlement.
-2. **Sponsored pots.** A project, DEX or launchpad funds the weekly pot and gets its name on the ticket and the share cards. Sponsors never buy a place in the draft pool: the pool stays rules-only, or the game becomes shilling.
-3. **Rug Radar data.** Every 15 minutes Ekor snapshots price and liquidity for hundreds of long-tail tokens. That history, and the safety scores built on it, can be sold as an API to wallets, launchpads and Telegram bots.
-4. **Ekor Pro**, paid in SKR: faster and wider rug alerts, the full Rug Radar, unlimited private leagues. Playing stays free.
+1. **Rake on paid leagues.** `take_rake` moves 5% of a paid league's entry fees (never a sponsor's or the house pot) to Ekor's own token account, once, after settlement and before claims; the posted payouts leave room for it.
+2. **Sponsored pots.** Anyone can fund a league's pot onchain (`fund`), and a sponsor's name shows on the ticket and the league ("Pot presented by …"). Sponsors never buy a place in the draft pool: the pool stays rules-only, or the game becomes shilling.
+3. **Rug Radar data API.** `GET /v1/token/{mint}` and `/v1/history/{mint}` serve the safety card, liquidity kept and the 15-minute price and liquidity history, with an API key (120 requests a minute) for wallets, launchpads and bots.
+4. **Ekor Pro**, 50 SKR for 30 days: rug alerts at 25% liquidity lost instead of 50%, and ten private leagues a day instead of one. The payment is a sponsored SKR transfer that the server checks onchain; a signature counts once. Playing stays free.
 
 Running costs are small: Solana fees are a few cents per player per week, so a 5% rake and one sponsor a week cover the pot, the server and the fees.
 
