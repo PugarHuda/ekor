@@ -390,7 +390,9 @@ function RaceTrack({ rows, mine, index, status, lockTs, endTs, places }: { rows:
   if (mine >= 7) lanes.push({ r: rows[mine], i: mine })
   const stalls = status === 'open'
   const scores = [...lanes.map((l) => l.r.score), ...(index ? [index.score] : [])]
-  const lo = Math.min(0, ...scores), hi = Math.max(1, ...scores)
+  // The track spans the field, not 0 to the leader: last place starts a fifth of the way in, so gaps show.
+  const top = Math.max(...scores), low = Math.min(...scores)
+  const hi = top > low ? top : low + 1, lo = low - (hi - low) * 0.25
   const run = Math.max(0, w - 34 - 78) // room for the You / Ekor Index labels at the right
   const at = (score: number) => (stalls ? 0 : ((score - lo) / (hi - lo)) * run)
   const day = Math.min(7, Math.max(1, Math.ceil((Date.now() - lockTs) / 86_400_000)))

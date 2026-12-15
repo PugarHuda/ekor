@@ -23,7 +23,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFCC33"
       },
-      "versionCode": 17,
+      "versionCode": 18,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -80,6 +80,6 @@
     ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#0F3D2E",
-    "version": "0.4.6"
+    "version": "0.4.7"
   }
 }
