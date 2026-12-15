@@ -85,6 +85,8 @@ scroll_to 'Get 100 SKR' && tap 'Get 100 SKR' 3 && wallet_ok faucet; sleep 10; sh
 # A league that has locked: live scores, the race and the Ekor Index (LIVE_LEAGUE defaults to Weekly League #1).
 adb shell am start -a android.intent.action.VIEW -d "ekor://league/${LIVE_LEAGUE:-2}" $PKG >/dev/null; sleep 9; shot live-league
 adb shell input swipe 540 1800 540 900 900; sleep 4; shot live-board
+# An NFC invite tag: the emulator has no NFC radio, so send the intent Android would raise for the tag.
+adb shell am force-stop $PKG; adb shell am start -a android.nfc.action.NDEF_DISCOVERED -d "ekor://league/2" $PKG >/dev/null; sleep 12; shot nfc-tag
 # Bahasa Indonesia: switch the language on the home screen, then back to English.
 adb shell am start -a android.intent.action.VIEW -d "ekor:///" $PKG >/dev/null; sleep 5
 scroll_to 'Bahasa Indonesia' && tap 'Bahasa Indonesia' 3 && sleep 2 && adb shell input swipe 540 600 540 1800 300 && sleep 1 && shot bahasa && scroll_to 'English' && tap 'English' 3

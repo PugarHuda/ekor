@@ -128,20 +128,27 @@ function NfcWrite({ link }: { link: string }) {
     mutationFn: async () => {
       if (!(await NfcManager.isSupported())) throw new Error('This phone has no NFC.')
       await NfcManager.start()
+      if (!(await NfcManager.isEnabled())) {
+        await NfcManager.goToNfcSetting().catch(() => {})
+        throw new Error('NFC is off. Turn it on, then try again.')
+      }
       try {
         await NfcManager.requestTechnology(NfcTech.Ndef, { alertMessage: 'Hold a tag to the back of the phone' })
         await NfcManager.ndefHandler.writeNdefMessage(Ndef.encodeMessage([Ndef.uriRecord(link)]))
+      } catch {
+        throw new Error('Nothing was written. Use a writable NDEF tag and hold it still.')
       } finally {
         await NfcManager.cancelTechnologyRequest().catch(() => {})
       }
     },
   })
   return (
-    <Pressable onPress={() => write.mutate()} disabled={write.isPending} accessibilityRole="button" hitSlop={14} style={{ marginTop: 10 }}>
+    // While it waits for a tag, a second tap cancels.
+    <Pressable onPress={() => (write.isPending ? void NfcManager.cancelTechnologyRequest().catch(() => {}) : write.mutate())} accessibilityRole="button" hitSlop={14} style={{ marginTop: 10 }}>
       <T f="bold" style={{ fontSize: 15, color: C.deep, textDecorationLine: 'underline' }}>
-        {write.isSuccess ? 'Written. Tap a phone on the tag to join.' : write.isPending ? 'Hold an NFC tag to the back of the phone…' : 'Write this invite to an NFC tag'}
+        {write.isSuccess ? 'Written. Tap a phone on the tag to join.' : write.isPending ? 'Hold an NFC tag to the back of the phone. Tap here to cancel.' : 'Write this invite to an NFC tag'}
       </T>
-      {write.error ? <T style={{ fontSize: 13, color: C.deep }}>{write.error instanceof Error ? write.error.message : String(write.error)}</T> : null}
+      {write.error ? <T style={{ fontSize: 14, color: C.deep, marginTop: 4 }}>{write.error instanceof Error ? write.error.message : String(write.error)}</T> : null}
     </Pressable>
   )
 }

@@ -10,7 +10,7 @@ One Seeker, one entry: leagues can require a **Seeker Genesis Token**, so one pl
   <img src="docs/screenshots/1-home.png" width="200" alt="Home: leagues and wallet" />
   <img src="docs/screenshots/2-token-card.png" width="200" alt="Token card with CoinGecko safety data and 7-day chart" />
   <img src="docs/screenshots/3-draft.png" width="200" alt="Draft: five picks under the salary cap, captain" />
-  <img src="docs/screenshots/4-entered.png" width="200" alt="Team locked onchain" />
+  <img src="docs/screenshots/4-radar.png" width="200" alt="Rug Radar: draft-pool tokens ranked by liquidity left" />
 </p>
 
 Screenshots come from the release APK on an Android emulator with Solana Mobile's fakewallet (`.github/workflows/emulator.yml`).
@@ -58,7 +58,7 @@ Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a 
 - **Home-screen widget**: an Android widget shows your rank, your score against the Ekor Index and how many of your picks are draining. A background task refreshes it, and falls back to local notifications if push is unavailable.
 - **Rug Radar**: every token in the current draft pool, ranked by how much liquidity has left since the draft closed, with how many of each tier drained, and a Hall of survivors across all weekly leagues. Useful whether or not you play.
 - **Share cards and Blinks**: sharing your team posts a link that unfurls on X as a picture of your five (`/s/<league>/<entry>`, drawn server-side). Public leagues are also a Solana Action: `https://dial.to/?action=solana-action:https://ekor-api.vercel.app/actions/league/<id>&cluster=devnet` lets anyone enter from X with a quick pick or five tickers.
-- **NFC**: write a league invite to an NFC tag from the app; tapping a phone on it opens the league.
+- **NFC**: write a league invite to an NFC tag from the app; tapping a phone on it opens the league. Built, not yet tried with a physical tag.
 - **Seeker Connect**: on Seeker devices the app connects and signs through Seeker Connect (the device's own wallet, native button); elsewhere through Mobile Wallet Adapter, behind one `useWallet` hook (`src/lib/wallet.tsx`).
 - **Telegram alerts**: link your wallet to `@ekor_alerts_bot` with a signed one-time link and get the same rug, rank and settle alerts there.
 - **Badges**: winners, podium finishers and players who beat the Index in a weekly league get a 1-of-1 Token-2022 NFT with onchain metadata (`server/src/badges.ts`).
@@ -92,8 +92,10 @@ The full guide (program deploy, devnet mint, leagues, CI workflows, verifier, pu
 
 - **Mainnet.** Everything runs on devnet with a stand-in SKR mint. Mainnet needs a funded deploy and real SKR pots.
 - **Collectible scout cards.** Badges are 1-of-1 NFTs; tradeable per-token cards are not built.
+- **NFC on real hardware.** Writing and reading invite tags is implemented but has only been exercised without an NFC radio (the emulator has none).
 - **Phone-to-phone NFC.** Invites can be written to and read from NFC tags, not passed between two phones.
-- **Seeker Connect on real hardware.** It is wired in and used on certified devices, but was only tested in its MWA fallback on the emulator.
+- **Seeker Connect on real hardware.** It is wired in and used on certified devices, but was only tested on the emulator with Solana Mobile's test wallet.
+
 ## License
 
 MIT
