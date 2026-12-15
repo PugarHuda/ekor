@@ -84,6 +84,7 @@ const ID: Record<string, string> = {
   'Create league': 'Buat liga',
   'Name your league': 'Beri nama liga',
   'Draft closes in': 'Draft ditutup dalam',
+  'The top three split the pot 60/30/10. Seeker owners only, one entry per Seeker': 'Tiga besar berbagi pot 60/30/10. Khusus pemilik Seeker, satu entry per Seeker',
   "A private league for your friends. They join with its QR code or link, and nobody else can find it. Play for bragging rights, or set an entry fee and the fees become the pot.": "Liga privat untuk teman-temanmu. Mereka masuk lewat kode QR atau tautan, dan tidak ada orang lain yang bisa menemukannya. Main demi gengsi, atau pasang biaya masuk yang jadi pot.",
   "The league is created on Solana devnet. Ekor pays the fees.": "Liga dibuat di Solana devnet. Biayanya ditanggung Ekor.",
   "Paid in devnet SKR.": "Dibayar dengan SKR devnet.",

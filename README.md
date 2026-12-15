@@ -106,7 +106,7 @@ The full guide (program deploy, devnet mint, leagues, CI workflows, verifier, pu
 
 - **Mainnet.** Everything runs on devnet with a stand-in SKR mint. Mainnet needs a funded deploy and real SKR pots.
 - **Collectible scout cards.** Badges are 1-of-1 NFTs; tradeable per-token cards are not built.
-- **NFC on real hardware.** Writing and reading invite tags is implemented but untested with a real tag: the emulator has no NFC.
+- **NFC on real hardware.** Writing invite tags and opening the app from one are implemented, but untested with a real tag: the emulator has no NFC radio.
 - **Phone-to-phone NFC.** Invites can be written to and read from NFC tags, not passed between two phones.
 - **Seeker Connect on real hardware.** Connecting and signing through it works on the emulator with Solana Mobile's test wallet; it has not been tried on a physical Seeker.
 

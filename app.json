@@ -23,20 +23,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFCC33"
       },
-      "intentFilters": [
-        {
-          "action": "android.nfc.action.NDEF_DISCOVERED",
-          "category": [
-            "DEFAULT"
-          ],
-          "data": [
-            {
-              "scheme": "ekor"
-            }
-          ]
-        }
-      ],
-      "versionCode": 16,
+      "versionCode": 17,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -88,10 +75,11 @@
           ]
         }
       ],
-      "react-native-nfc-manager"
+      "react-native-nfc-manager",
+      "./plugins/with-nfc-invite"
     ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#0F3D2E",
-    "version": "0.4.5"
+    "version": "0.4.6"
   }
 }
