@@ -81,6 +81,9 @@ tap 'Friday long shots' 3 && adb shell input text 'Demo%sduel' && adb shell inpu
 tap 'Head-to-head' 3; tap '10 SKR' 3; scroll_to 'Create league' && tap 'Create league' 3; sleep 18; shot league-created
 # The entry fee is paid in devnet SKR: the faucet tops the wallet up.
 scroll_to 'Get 100 SKR' && tap 'Get 100 SKR' 3; sleep 10; shot faucet
+# Bahasa Indonesia: switch the language on the home screen, then back to English.
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+scroll_to 'Bahasa Indonesia' && tap 'Bahasa Indonesia' 3 && sleep 2 && adb shell input swipe 540 600 540 1800 300 && sleep 1 && shot bahasa && scroll_to 'English' && tap 'English' 3
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3

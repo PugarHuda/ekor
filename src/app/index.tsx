@@ -177,7 +177,7 @@ export default function Home() {
         <T style={{ fontSize: 15, color: C.dim }}>Which long-tail tokens are losing their liquidity right now</T>
       </Pressable>
       <Pressable onPress={() => setLang(lang === 'en' ? 'id' : 'en')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
-        <T f="bold" style={{ fontSize: 17, color: C.silk }}>Bahasa Indonesia</T>
+        <T raw f="bold" style={{ fontSize: 17, color: C.silk }}>{lang === 'en' ? 'Bahasa Indonesia' : 'English'}</T>
       </Pressable>
       <Pressable onPress={() => router.push('/how')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>How to play</T>
