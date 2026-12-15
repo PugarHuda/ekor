@@ -61,3 +61,28 @@ export function checkLineup(picks: string[], captain: number, universe: Card[]):
   if (cs.filter((c) => c.tier === 'mapan').length > RULES.maxMapan) return 'at most 2 Established tokens'
   return null
 }
+
+// The Ekor Index: a benchmark team, not an entry. The most liquid lineup the rules allow, captained by
+// its deepest pick. It is never ranked or paid; players see whether they beat it.
+export function indexTeam(universe: Card[]): { picks: string[]; captain: number } | null {
+  if (!universe.some((c) => c.tier === 'fresh')) return null
+  const byLiq = [...universe].sort((a, b) => b.liq - a.liq)
+  const minCost = Math.min(...universe.map((c) => c.cost))
+  const team: Card[] = []
+  // Depth-first in liquidity order: the first complete lineup found is the most liquid one the rules allow.
+  const go = (from: number): boolean => {
+    if (team.length === RULES.picks) return checkLineup(team.map((c) => c.token), 0, universe) === null
+    for (let i = from; i < byLiq.length; i++) {
+      const c = byLiq[i]
+      const left = RULES.picks - team.length - 1
+      if (team.reduce((a, x) => a + x.cost, 0) + c.cost + left * minCost > RULES.cap) continue
+      if (c.tier === 'mapan' && team.filter((x) => x.tier === 'mapan').length >= RULES.maxMapan) continue
+      if (left === 0 && c.tier !== 'fresh' && !team.some((x) => x.tier === 'fresh')) continue
+      team.push(c)
+      if (go(i + 1)) return true
+      team.pop()
+    }
+    return false
+  }
+  return go(0) ? { picks: team.map((c) => c.token), captain: 0 } : null
+}

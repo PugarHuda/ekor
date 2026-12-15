@@ -5,7 +5,7 @@ import { address, type Address } from '@solana/kit'
 import { q, type LeagueRow } from './db.ts'
 import { plan, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
 import { buildUniverse, checkLineup, RULES, type Card } from './universe.ts'
-import { board, results } from './league.ts'
+import { board, END_WINDOW, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
 
 export const app = new Hono()
@@ -37,21 +37,36 @@ app.get('/leagues/:id', async (c) => {
 app.get('/leagues/:id/board', async (c) => {
   const l = await mustLeague(c.req.param('id'))
   const b = await board(l)
-  return c.json({ status: await status(l), rows: b.rows })
+  return c.json({ status: await status(l), rows: b.rows, owned: b.owned, index: b.index })
+})
+// Every 15-minute snapshot behind a league's scores, so anyone can re-run the scoring (score.ts) and check the root.
+app.get('/leagues/:id/snapshots', async (c) => {
+  const l = await mustLeague(c.req.param('id'))
+  const universe: Card[] = JSON.parse(l.universe)
+  const to = Math.min(Date.now(), l.end_ts)
+  const snapshots = Date.now() < l.lock_ts ? [] : await q.snapsOf(universe.map((u) => u.token), l.lock_ts, to)
+  return c.json({ league: l.id, lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW, snapshots })
 })
 app.get('/leagues/:id/results', async (c) => {
   const r = await q.result((await mustLeague(c.req.param('id'))).id)
   return r ? c.body(r.body, 200, { 'content-type': 'application/json' }) : c.json({ error: 'not settled' }, 404)
 })
 
-// Card details and a mini chart for the draft screen.
+// Token card: safety data and a 7-day chart. Draft-pool tokens come with their salary and tier; any other
+// Solana mint (scanned from a QR code) gets the same safety card.
+// ponytail: only valid base58 addresses reach CoinGecko and every call is cached; add a rate limit if scans get abused.
 app.get('/token/:addr', async (c) => {
-  // Only draft-pool tokens: the path goes to CoinGecko on our key, so no arbitrary input.
-  const t = c.req.param('addr')
-  const card = (await q.leagues()).flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t)
-  if (!card) return c.json({ error: 'token is not in any draft pool' }, 404)
-  const [info, chart] = await Promise.all([tokenCard(card.token), poolOhlcv(card.pool, 7)])
-  return c.json({ ...info, chart })
+  let t: string
+  try {
+    t = address(c.req.param('addr'))
+  } catch {
+    return c.json({ error: 'not a Solana token address' }, 400)
+  }
+  const card = (await q.leagues()).reverse().flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t) ?? null
+  const info = await tokenCard(t)
+  if (!info.symbol && !card) return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
+  const pool = card?.pool ?? info.topPool
+  return c.json({ ...info, chart: pool ? await poolOhlcv(pool, 7) : [], card })
 })
 
 // Seeker Genesis Token check on mainnet: a Token-2022 NFT whose mint is a member of the SGT group.

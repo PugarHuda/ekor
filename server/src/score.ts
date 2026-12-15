@@ -19,7 +19,7 @@ export function tokenScore(start: Obs, end: Obs, tier: Tier) {
   const retention = clamp(ratio, 0, 1) * 40
   const rug = ratio < 0.2 ? -60 : 0
   const base = ret + survival + retention + rug
-  return { ret: round1(ret), survival, retention: round1(retention), rug, base: round1(base), total: round1(base * TIER_MULT[tier]) }
+  return { ret: round1(ret), kept: Math.round(clamp(ratio, 0, 9.99) * 100), survival, retention: round1(retention), rug, base: round1(base), total: round1(base * TIER_MULT[tier]) }
 }
 
 export function teamScore(picks: Pick[], captain: number) {

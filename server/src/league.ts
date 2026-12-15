@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { q, type LeagueRow } from './db.ts'
 import { median, payouts, teamScore, type Obs } from './score.ts'
-import { checkLineup, type Card } from './universe.ts'
+import { checkLineup, indexTeam, type Card } from './universe.ts'
 import { build, leaf } from './merkle.ts'
 import { getAddressEncoder, type Address } from '@solana/kit'
 
@@ -13,7 +13,8 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const universe: Card[] = JSON.parse(l.universe)
   const cards = new Map(universe.map((c) => [c.token, c]))
   const entries = await q.entries(l.id)
-  const tokens = [...new Set(entries.flatMap((e) => JSON.parse(e.picks) as string[]))].filter((t) => cards.has(t))
+  const idx = indexTeam(universe)
+  const tokens = [...new Set([...entries.flatMap((e) => JSON.parse(e.picks) as string[]), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
   const snaps = now < l.lock_ts ? [] : await q.snapsOf(tokens, l.lock_ts, Math.min(now, l.end_ts))
   const between = (t: string, from: number, to: number) => median(snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to))
   const obs = new Map<string, { start: Obs; end: Obs }>()
@@ -33,7 +34,17 @@ export async function board(l: LeagueRow, now = Date.now()) {
     return { entry: e.entry, player: e.player, picks, captain: e.captain, invalid: null, score: s.total, tokens: s.tokens.map((t, i) => ({ token: picks[i], symbol: cards.get(picks[i])!.symbol, ...t })) }
   })
   rows.sort((a, b) => b.score - a.score)
-  return { rows, prices: Object.fromEntries(obs) }
+  if (now < l.lock_ts) return { rows, prices: {}, owned: {}, index: null }
+  // How many teams picked each token: shown only after the draft closes, so nobody copies.
+  const valid = rows.filter((r) => !r.invalid)
+  const owned: Record<string, number> = {}
+  for (const r of valid) for (const p of r.picks) owned[p] = (owned[p] ?? 0) + 1
+  for (const t in owned) owned[t] = Math.round((owned[t] / valid.length) * 100)
+  const index = idx ? { ...idx, ...teamScore(idx.picks.map((p) => ({ ...get(p), tier: cards.get(p)!.tier })), idx.captain) } : null
+  return {
+    rows, owned, prices: Object.fromEntries(obs),
+    index: index && { picks: index.picks, captain: index.captain, score: index.total, tokens: index.tokens.map((t, i) => ({ token: index.picks[i], symbol: cards.get(index.picks[i])!.symbol, ...t })) },
+  }
 }
 
 const enc = getAddressEncoder()

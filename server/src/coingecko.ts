@@ -79,8 +79,17 @@ export async function tokenCard(token: string) {
   ])
   const a = info?.data?.attributes ?? {}
   const top = holders?.data?.attributes?.holders ?? []
+  const p0 = pools?.data?.[0]?.attributes
+  const tx = p0?.transactions?.h24
   return {
     token,
+    symbol: a.symbol ?? null,
+    name: a.name ?? null,
+    image: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
+    topPool: p0?.address ?? null,
+    price: p0 ? num(p0.base_token_price_usd) : null,
+    liq: p0 ? num(p0.reserve_in_usd) : null,
+    trades24: tx ? { buys: num(tx.buys), sells: num(tx.sells), buyers: num(tx.buyers), sellers: num(tx.sellers) } : null,
     gtScore: a.gt_score ?? null,
     mintAuthority: a.mint_authority ?? null,
     freezeAuthority: a.freeze_authority ?? null,
