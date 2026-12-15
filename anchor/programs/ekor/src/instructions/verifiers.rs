@@ -103,8 +103,9 @@ pub fn propose(ctx: Context<ProposeVerifiers>, keys: [Pubkey; MAX_VERIFIERS], th
     Ok(())
 }
 
-/// Anyone can apply a proposed set once its timelock has passed. `since` keeps its first value, so leagues settled
-/// earlier still need attestations, now from the new set.
+/// A proposed set applies once its timelock has passed AND `threshold` keys of the current set sign the change
+/// (passed as signer remaining accounts): the oracle alone can't replace its own checkers. `since` keeps its first
+/// value, so leagues settled earlier still need attestations, now from the new set.
 #[derive(Accounts)]
 pub struct ApplyVerifiers<'info> {
     #[account(mut, seeds = [VERIFIERS_SEED, verifiers.authority.as_ref()], bump = verifiers.bump)]
@@ -118,6 +119,14 @@ pub struct ApplyVerifiers<'info> {
 
 pub fn apply(ctx: Context<ApplyVerifiers>) -> Result<()> {
     require!(Clock::get()?.unix_timestamp >= ctx.accounts.pending.ready_at, EkorError::TimelockActive);
+    let current = ctx.accounts.verifiers.keys;
+    let mut approvals: Vec<Pubkey> = Vec::new();
+    for acc in ctx.remaining_accounts {
+        if acc.is_signer && current.contains(acc.key) && !approvals.contains(acc.key) {
+            approvals.push(*acc.key);
+        }
+    }
+    require!(approvals.len() >= ctx.accounts.verifiers.threshold as usize, EkorError::NotAttested);
     let v = &mut ctx.accounts.verifiers;
     v.keys = ctx.accounts.pending.keys;
     v.threshold = ctx.accounts.pending.threshold;
