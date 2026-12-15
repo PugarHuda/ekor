@@ -599,6 +599,7 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
   // The oracle is one of the verifiers; the independent CI verifier (and the admin key if needed) add theirs.
   await chain.attest(address(l.address!)).catch((e) => console.error(`league ${l.id} not attested: ${e.message}`))
   await awardBadges(l).catch((e) => console.error(`league ${l.id} badges: ${e.message}`))
+  await recap(l).catch((e) => console.error(`league ${l.id} recap: ${e.message}`))
   console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
 }
 
@@ -645,6 +646,29 @@ async function expireDue() {
     if (ch && !ch.resolved && Date.now() >= ch.openedAt + 2 * 86_400_000)
       await chain.expireChallenge(address(l.address)).catch((e) => console.error(`league ${l.id} challenge not expired: ${e.message}`))
   }
+}
+
+// Weekly recap for the league's players who linked Telegram: the podium, the worst rug and the best survivor.
+async function recap(l: LeagueRow) {
+  if (!telegramEnabled) return
+  const b = await board(l, l.end_ts)
+  const players = new Set(b.rows.map((r) => r.player))
+  const chats = (await q.tgChats()).filter((c) => players.has(c.player))
+  if (!chats.length) return
+  const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
+  const podium = b.rows.filter((r) => !r.invalid).slice(0, 3).map((r, i) => `${i + 1}. ${short(r.player)}  ${r.score.toFixed(1)}`).join('\n')
+  const picked = b.rows.flatMap((r) => r.tokens as { symbol: string; kept: number; ret: number }[])
+  const rug = [...picked].sort((x, y) => x.kept - y.kept)[0]
+  const best = [...picked].sort((x, y) => y.kept - x.kept)[0]
+  const name = l.private ? 'Your private league' : l.name
+  const text = [
+    `${name} is settled.`, podium,
+    rug ? `Worst rug: ${rug.symbol}, ${rug.kept}% of its liquidity left.` : '',
+    best ? `Best survivor: ${best.symbol}, ${best.kept}% kept.` : '',
+    b.index ? `Ekor Index: ${b.index.score.toFixed(1)}.` : '',
+    'Open Ekor to see your team and claim prizes after the dispute window.',
+  ].filter(Boolean).join('\n')
+  for (const c of chats) await tgSend(c.chat, text).catch(() => false)
 }
 
 // Badges for a settled weekly league: Winner, Podium (top three) and Beat the Index, each a 1-of-1 NFT, at most 20 per league.

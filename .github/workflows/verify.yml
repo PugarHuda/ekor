@@ -1,10 +1,10 @@
 # Independent verifier: recomputes every settled league from the chain and the public snapshots, and attests
-# onchain when the oracle's posted root matches. Prizes pay only with 2 of 3 attestations (oracle, this job,
+# onchain when the oracle's posted root matches, after checking prices and liquidity against CoinGecko itself. Prizes pay only with 2 of 3 attestations (oracle, this job,
 # an offline admin key). Its own key is VERIFIER_KEYPAIR; it never sees the oracle's key.
 name: verify
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17,47 * * * *' # every 30 minutes: inside a scoring window it also records liquidity itself
   workflow_dispatch:
 
 jobs:
@@ -18,6 +18,12 @@ jobs:
           node-version: 22
       - name: Install
         run: cd server && npx -y pnpm@11 install --frozen-lockfile --ignore-workspace --config.strict-dep-builds=false
+      # The verifier's own liquidity records, carried from run to run.
+      - uses: actions/cache/restore@v4
+        with:
+          path: server/verifier-data
+          key: verifier-data-${{ github.run_id }}
+          restore-keys: verifier-data-
       - name: Recompute and attest
         env:
           VERIFIER_KEYPAIR: ${{ secrets.VERIFIER_KEYPAIR }}
@@ -26,3 +32,8 @@ jobs:
           cd server
           npx esbuild scripts/verify.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/verify.mjs --log-level=warning
           node scripts/verify.mjs
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: server/verifier-data
+          key: verifier-data-${{ github.run_id }}

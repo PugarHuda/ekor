@@ -4,8 +4,10 @@
 // and attests onchain only if its root equals the one the oracle posted. Mismatches are reported, never attested.
 // What it doesn't take from the oracle: picks, captains and bench picks, lock and end times, and the vault balance
 // (all from chain); prices are cross-checked against CoinGecko's own OHLCV for each picked token's pool.
-// What it still takes from the oracle's API: the liquidity in each snapshot (no public history for it), the draft
-// pool and the format. A failed check means no attestation, and anyone can open a challenge.
+// Liquidity has no public history, so the verifier keeps its own: on every run inside a league's start or end window
+// it records each picked token's total liquidity from CoinGecko (kept between runs in the Actions cache), and
+// before attesting it checks the oracle's snapshot medians against those records.
+// What it still takes from the oracle's API: the draft pool and the format. A failed check means no attestation, and anyone can open a challenge.
 // usage: VERIFIER_KEYPAIR='[...]' ORACLE=<address> node verify.mjs
 import {
   address, appendTransactionMessageInstructions, createKeyPairSignerFromBytes, createSolanaRpc, createTransactionMessage,
@@ -20,6 +22,7 @@ import {
 import { median, payouts, splitFor, teamScore, type Obs } from '../src/score.ts'
 import { checkBench, checkLineup, type Card } from '../src/universe.ts'
 import { build, leaf } from '../src/merkle.ts'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const API = process.env.API_URL ?? 'https://ekor-api.vercel.app'
 const CG = 'https://api.coingecko.com/api/v3/onchain/networks/solana' // CoinGecko's keyless public onchain API
@@ -27,6 +30,40 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // Protocol constants, not taken from the API: start price = median of the first 2h after lock, end = last 6h.
 const START_WINDOW = 2 * 3_600_000, END_WINDOW = 6 * 3_600_000
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const DATA = process.env.VERIFIER_DATA ?? 'verifier-data'
+type Seen = { token: string; ts: number; liq: number }
+const seenFile = (league: string) => `${DATA}/${league}.json`
+const readSeen = (league: string): Seen[] => (existsSync(seenFile(league)) ? JSON.parse(readFileSync(seenFile(league), 'utf8')) : [])
+
+// Record CoinGecko's total liquidity for the picked tokens of leagues that are inside a scoring window right now.
+async function observe(league: Address, lockTs: number, endTs: number, picked: string[]) {
+  const now = Date.now()
+  const inWindow = (now >= lockTs && now <= lockTs + START_WINDOW) || (now >= endTs - END_WINDOW && now <= endTs)
+  if (!inWindow || !picked.length) return 0
+  const seen = readSeen(league)
+  for (let i = 0; i < picked.length; i += 30) {
+    const res = await cgGet(`/tokens/multi/${picked.slice(i, i + 30).join(',')}`)
+    for (const d of res?.data ?? []) seen.push({ token: d.attributes.address, ts: now, liq: Number(d.attributes.total_reserve_in_usd) || 0 })
+    await sleep(2500)
+  }
+  mkdirSync(DATA, { recursive: true })
+  writeFileSync(seenFile(league), JSON.stringify(seen))
+  return seen.length
+}
+
+// The oracle's liquidity medians must be within 35% of the verifier's own records for the same window.
+export function liquidityCheck(d: any, seen: Seen[], picked: string[]): string | null {
+  const mid = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[(s.length >> 1) - 1] + s[s.length >> 1]) / 2) : null }
+  for (const token of picked)
+    for (const [from, to] of [[d.lock_ts, d.lock_ts + d.start_window], [d.end_ts - d.end_window, d.end_ts]]) {
+      const mine = mid(seen.filter((s) => s.token === token && s.ts >= from && s.ts <= to).map((s) => s.liq))
+      const ours = mid((d.snapshots as { token: string; ts: number; liq: number }[]).filter((s) => s.token === token && s.ts >= from && s.ts <= to).map((s) => s.liq))
+      if (mine == null) continue // the verifier wasn't running in this window
+      if (ours == null) return `no oracle liquidity for ${token}`
+      if (mine === 0 ? ours > 1000 : Math.abs(ours / mine - 1) > 0.35) return `${token}: oracle liquidity ${Math.round(ours)} vs verifier ${Math.round(mine)}`
+    }
+  return null
+}
 const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
 const me = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(process.env.VERIFIER_KEYPAIR!)))
 const oracle = address(process.env.ORACLE!)
@@ -106,6 +143,14 @@ async function attest(league: Address, root: Uint8Array, settledAt: bigint) {
 if (!process.env.VERIFY_LIB) {
   let mismatches = 0
   const leagues = (await accounts(getLeagueSize(), 8n, oracle)).map((a: any) => ({ address: a.pubkey as Address, l: getLeagueDecoder().decode(b64(a.account.data)) }))
+  // Own liquidity records for leagues in a scoring window (settled or not).
+  for (const { address: league, l } of leagues) {
+    const lockTs = Number(l.lockTs) * 1000, endTs = Number(l.endTs) * 1000
+    if (Date.now() < lockTs || Date.now() > endTs) continue
+    const picks = (await accounts(getEntrySize(), 8n, league)).flatMap((a: any) => getEntryDecoder().decode(b64(a.account.data)).picks.map(String))
+    const n = await observe(league, lockTs, endTs, [...new Set(picks)])
+    if (n) console.log(`${league}: recorded liquidity, ${n} observations so far`)
+  }
   for (const { address: league, l } of leagues.filter((x) => x.l.settledAt > 0n)) {
     const [done] = await getProgramDerivedAddress({ programAddress: EKOR_PROGRAM_ADDRESS, seeds: ['attest', enc.encode(league), enc.encode(me.address), new Uint8Array(l.root), getI64Encoder().encode(l.settledAt)] })
     if ((await rpc.getAccountInfo(done, { encoding: 'base64' }).send()).value) {
@@ -145,6 +190,13 @@ if (!process.env.VERIFY_LIB) {
     if (priced) {
       mismatches++
       console.log(`${league}: price check failed, ${priced}`)
+      continue
+    }
+    const pickedAll = [...new Set(entries.flatMap((e) => [...e.picks, ...(e.bench ? [e.bench] : [])]))]
+    const liquid = liquidityCheck(d, readSeen(league), pickedAll)
+    if (liquid) {
+      mismatches++
+      console.log(`${league}: liquidity check failed, ${liquid}`)
       continue
     }
     if (Buffer.compare(Buffer.from(mine), Buffer.from(posted)) !== 0) {
