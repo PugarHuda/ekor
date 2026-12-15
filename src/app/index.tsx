@@ -10,7 +10,7 @@ import { getMine } from '../lib/store'
 import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { SEEN_HOW } from './how'
-import { Btn, C, Err, T } from '../components/ui'
+import { Btn, C, Err, Sink, T, tote, Turf, useTick } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`
@@ -19,11 +19,12 @@ const timing = (l: League) => (l.status === 'open' ? `Locks in ${countdown(l.loc
 // The league you can still draft into is printed as a yellow ticket; everything else stays quiet on the turf.
 function Ticket({ l }: { l: League }) {
   const ink = { color: C.deep }
+  const now = useTick()
   return (
-    <Pressable
+    <Sink
       onPress={() => router.push(`/league/${l.id}`)}
       accessibilityRole="button"
-      style={({ pressed }) => ({ backgroundColor: pressed ? '#F0BE26' : C.silk, borderRadius: 6, padding: 20, marginBottom: 14 })}
+      style={{ backgroundColor: C.silk, borderRadius: 10, padding: 20, marginBottom: 14, shadowColor: C.silk, shadowOpacity: 0.5, shadowRadius: 18, elevation: 10 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T f="bold" style={[ink, { fontSize: 15 }]}>{STATUS[l.status]}</T>
@@ -35,11 +36,16 @@ function Ticket({ l }: { l: League }) {
       </T>
       <View style={{ height: 1.5, backgroundColor: 'rgba(10,44,33,0.25)', marginVertical: 14 }} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <T f="bold" style={[ink, { fontSize: 17 }]}>{timing(l)}</T>
+        <View>
+          <T f="semi" style={[ink, { fontSize: 14 }]}>{l.status === 'open' ? 'Draft closes in' : l.status === 'live' ? 'Race ends in' : STATUS[l.status]}</T>
+          {l.status === 'open' || l.status === 'live' ? <T f="black" style={[ink, { fontSize: 34, lineHeight: 38 }]}>{tote(l.status === 'open' ? l.lockTs : l.endTs, now)}</T> : null}
+        </View>
         <T f="semi" style={[ink, { fontSize: 15 }]}>{players(l.entries)}</T>
       </View>
-      <T f="bold" style={[ink, { fontSize: 18, marginTop: 14 }]}>{l.status === 'open' ? 'Draft your five' : 'See the standings'}</T>
-    </Pressable>
+      <View style={{ marginTop: 14, backgroundColor: C.deep, borderRadius: 8, paddingVertical: 12, alignItems: 'center' }}>
+        <T f="bold" style={{ fontSize: 18, color: C.silk }}>{l.status === 'open' ? 'Draft your five' : 'Watch the race'}</T>
+      </View>
+    </Sink>
   )
 }
 
@@ -82,8 +88,10 @@ export default function Home() {
   const rest = list.filter((l) => l.status !== 'open')
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: C.turf }}
+    <View style={{ flex: 1, backgroundColor: C.turf }}>
+      <Turf />
+      <ScrollView
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
       refreshControl={<RefreshControl refreshing={leagues.isRefetching} onRefresh={() => void leagues.refetch()} tintColor={C.silk} />}
     >
@@ -186,5 +194,6 @@ export default function Home() {
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>Scan an invite or check any token</T>
       </Pressable>
     </ScrollView>
+    </View>
   )
 }

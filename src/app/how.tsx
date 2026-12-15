@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { router } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Btn, C, T, TIER } from '../components/ui'
+import { Btn, C, T, TIER, Turf } from '../components/ui'
 
 export const SEEN_HOW = 'ekor:seen-how'
 
@@ -34,7 +34,9 @@ export default function How() {
     router.canGoBack() ? router.back() : router.replace('/')
   }
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.turf }} contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }}>
+    <View style={{ flex: 1, backgroundColor: C.turf }}>
+      <Turf />
+      <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }}>
       <T f="black" style={{ fontSize: 52, lineHeight: 56 }}>How to play</T>
       <T style={{ fontSize: 17, color: C.dim, marginTop: 4, marginBottom: 18 }}>A weekly fantasy league for long-tail Solana tokens. Four things to know.</T>
       {STEPS.map((s, i) => (
@@ -64,5 +66,6 @@ export default function How() {
       </View>
       <T style={{ fontSize: 14, color: C.mute, textAlign: 'center', marginTop: 8 }}>Runs on Solana devnet. Ekor pays the network fees.</T>
     </ScrollView>
+    </View>
   )
 }

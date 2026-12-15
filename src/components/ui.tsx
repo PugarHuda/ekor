@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { ActivityIndicator, Image, Linking, Pressable, Text, View, type TextProps } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Animated, Image, Linking, Pressable, StyleSheet, Text, View, type TextProps, type ViewStyle } from 'react-native'
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
+import * as Haptics from 'expo-haptics'
 import type { Tier } from '../lib/api'
 import { translate, useLang } from '../lib/i18n'
 
@@ -123,3 +125,57 @@ export const Attribution = ({ center }: { center?: boolean }) => (
 
 export const Err = ({ e }: { e: unknown }) =>
   e ? <T f="semi" style={{ color: C.loss, fontSize: 15, marginTop: 10 }}>{e instanceof Error ? e.message : String(e)}</T> : null
+
+// Race-day backdrop: mown turf stripes under a floodlight, so screens read as a course, not a flat page.
+export function Turf({ glow = C.silk }: { glow?: string }) {
+  return (
+    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <RadialGradient id="light" cx="50%" cy="0%" rx="80%" ry="45%">
+          <Stop offset="0" stopColor={glow} stopOpacity="0.16" />
+          <Stop offset="1" stopColor={glow} stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      {Array.from({ length: 8 }, (_, i) => <Rect key={i} x={`${i * 12.5}%`} y="0" width="12.5%" height="100%" fill={i % 2 ? '#0E3A2B' : C.turf} />)}
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#light)" />
+    </Svg>
+  )
+}
+
+// Feel: a tick on each pick, a thump for the captain, a win buzz when the team locks.
+export const feel = {
+  pick: () => void Haptics.selectionAsync().catch(() => {}),
+  captain: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}),
+  locked: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
+}
+
+// A pressable that sinks a little under the finger and springs back.
+export function Sink({ children, onPress, style, ...a }: { children: ReactNode; onPress: () => void; style?: ViewStyle; accessibilityLabel?: string; accessibilityRole?: 'button' }) {
+  const s = useRef(new Animated.Value(1)).current
+  const to = (v: number) => Animated.spring(s, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 8 }).start()
+  return (
+    <Pressable onPress={onPress} onPressIn={() => to(0.97)} onPressOut={() => to(1)} {...a}>
+      <Animated.View style={[style, { transform: [{ scale: s }] }]}>{children}</Animated.View>
+    </Pressable>
+  )
+}
+
+// Pops in when it first appears (a pick landing in its slot, a runner leaving the stalls).
+export function Pop({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: ViewStyle }) {
+  const v = useRef(new Animated.Value(0)).current
+  useEffect(() => { Animated.spring(v, { toValue: 1, delay, useNativeDriver: true, speed: 14, bounciness: 12 }).start() }, [v, delay])
+  return <Animated.View style={[style, { opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }]}>{children}</Animated.View>
+}
+
+// A clock that ticks every second, tote-board style: 05:53:12.
+export function useTick(ms = 1000) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
+  return now
+}
+export const tote = (until: number, now: number) => {
+  const s = Math.max(0, Math.floor((until - now) / 1000))
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
+  const p = (n: number) => String(n).padStart(2, '0')
+  return d ? `${d}d ${p(h)}:${p(m)}` : `${p(h)}:${p(m)}:${p(x)}`
+}

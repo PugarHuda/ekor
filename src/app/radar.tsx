@@ -3,7 +3,7 @@ import { router } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { api, usd } from '../lib/api'
-import { Attribution, C, Err, T, TIER, TierTag, TokenLogo } from '../components/ui'
+import { Attribution, C, Err, T, TIER, TierTag, TokenLogo, Turf } from '../components/ui'
 
 const keptColor = (k: number) => (k < 20 ? C.loss : k < 50 ? '#FFB27A' : C.chalk)
 
@@ -14,8 +14,10 @@ export default function RadarScreen() {
   const d = q.data
   const hall = useQuery({ queryKey: ['survivors'], queryFn: () => api.survivors(), staleTime: 600_000 })
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: C.turf }}
+    <View style={{ flex: 1, backgroundColor: C.turf }}>
+      <Turf />
+      <ScrollView
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={C.silk} />}
     >
@@ -83,5 +85,6 @@ export default function RadarScreen() {
       ) : null}
       {d && !d.tokens.length ? <T style={{ color: C.dim, fontSize: 16, marginTop: 10 }}>No snapshots yet. The first ones land within 15 minutes of a league opening.</T> : null}
     </ScrollView>
+    </View>
   )
 }

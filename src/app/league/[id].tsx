@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
-import { Linking, Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Linking, Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWallet } from '../../lib/wallet'
@@ -13,7 +13,7 @@ import NfcManager, { Ndef, NfcTech } from 'react-native-nfc-manager'
 import { rememberLeague } from '../../lib/store'
 import { pushActive, registerPush } from '../../lib/push'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
-import { Attribution, Btn, C, Err, T, TIER } from '../../components/ui'
+import { Attribution, Btn, C, Err, feel, Pop, T, TIER, tote, Turf, useTick } from '../../components/ui'
 
 // Your score through the week (silk) against the Ekor Index (dashed), from the 15-minute snapshots.
 function ScoreChart({ id, k, entry }: { id: number; k?: string; entry: string }) {
@@ -355,6 +355,62 @@ function PushOptIn({ me }: { me: string }) {
   )
 }
 
+// The race: every team is a runner on the track, placed by its score. Before the lock they wait in the stalls;
+// when the page opens they gallop to where they stand. Yours wears the silk, the Ekor Index runs as a ghost.
+const SILKS = ['#F1EEDF', '#FF9466', '#86CCF5', '#C9A2F2', '#7FE0B0', '#F2A2C0', '#D9D3BC']
+function Runner({ x, color, label, ghost, delay }: { x: number; color: string; label: string; ghost?: boolean; delay: number }) {
+  const v = useRef(new Animated.Value(0)).current
+  useEffect(() => { Animated.timing(v, { toValue: x, duration: 1400, delay, useNativeDriver: true }).start() }, [v, x, delay])
+  return (
+    <Animated.View style={{ position: 'absolute', left: 0, top: 3, transform: [{ translateX: v }] }}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: ghost ? 'transparent' : color, borderWidth: ghost ? 2 : 0, borderStyle: 'dashed', borderColor: C.dim }}>
+        <T raw f="black" style={{ fontSize: 14, color: ghost ? C.dim : C.deep }}>{label}</T>
+      </View>
+    </Animated.View>
+  )
+}
+
+function RaceTrack({ rows, mine, index, status, lockTs, endTs, places }: { rows: Row[]; mine: number; index: Board['index'] | null; status: string; lockTs: number; endTs: number; places: number }) {
+  const [w, setW] = useState(0)
+  const now = useTick()
+  const lanes = rows.slice(0, 7).map((r, i) => ({ r, i }))
+  if (mine >= 7) lanes.push({ r: rows[mine], i: mine })
+  const stalls = status === 'open'
+  const scores = [...lanes.map((l) => l.r.score), ...(index ? [index.score] : [])]
+  const lo = Math.min(0, ...scores), hi = Math.max(1, ...scores)
+  const run = Math.max(0, w - 34)
+  const at = (score: number) => (stalls ? 0 : ((score - lo) / (hi - lo)) * run)
+  const day = Math.min(7, Math.max(1, Math.ceil((now - lockTs) / 86_400_000)))
+  const call = stalls ? `Under starter's orders. They're off in ${tote(lockTs, now)}` : status === 'live' ? `Day ${day} of 7. Finishes in ${tote(endTs, now)}` : 'The result'
+  if (!lanes.length) return null
+  return (
+    <View style={{ backgroundColor: C.deep, borderRadius: 14, padding: 14, marginBottom: 18, overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+        <T f="display" style={{ fontSize: 24 }}>The race</T>
+        <T f="semi" style={{ fontSize: 14, color: C.silk }}>{call}</T>
+      </View>
+      <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={stalls ? 'All teams are waiting in the stalls' : `You are ${mine >= 0 ? `in place ${mine + 1}` : 'not in this race'}`}>
+        {lanes.map(({ r, i }, n) => (
+          <View key={r.entry} style={{ height: 34, borderTopWidth: n ? 1 : 0, borderColor: 'rgba(241,238,223,0.10)', backgroundColor: i < places && !stalls ? 'rgba(255,204,51,0.06)' : 'transparent' }}>
+            {stalls ? <View style={{ position: 'absolute', left: 31, top: 2, bottom: 2, width: 2, backgroundColor: C.rail }} /> : null}
+            <Runner x={at(r.score)} delay={n * 90} color={i === mine ? C.silk : SILKS[n % SILKS.length]} label={String(i + 1)} />
+            {i === mine ? <T f="bold" style={{ position: 'absolute', right: 0, top: 8, fontSize: 13, color: C.silk }}>You</T> : null}
+          </View>
+        ))}
+        {index && !stalls ? (
+          <View style={{ height: 34, borderTopWidth: 1, borderColor: 'rgba(241,238,223,0.10)' }}>
+            <Runner x={at(index.score)} delay={lanes.length * 90} color={C.dim} label="IX" ghost />
+            <T f="semi" style={{ position: 'absolute', right: 0, top: 8, fontSize: 13, color: C.dim }}>Ekor Index</T>
+          </View>
+        ) : null}
+        {/* the winning post */}
+        <View style={{ position: 'absolute', right: 0, top: -4, bottom: -4, width: 3, backgroundColor: stalls ? C.rail : C.silk, opacity: 0.8 }} />
+      </View>
+      <T style={{ fontSize: 13, color: C.mute, marginTop: 8 }}>{stalls ? 'Every team starts level. Prices and liquidity are measured from the lock.' : places ? `The leader is at the post. The shaded lanes are in the money (top ${places}).` : 'The leader is at the post.'}</T>
+    </View>
+  )
+}
+
 const Stat = ({ v, k, hot }: { v: string; k: string; hot?: boolean }) => (
   <View style={{ flex: 1 }}>
     <T f="black" style={{ fontSize: 26, lineHeight: 30, color: hot ? C.silk : C.chalk }} numberOfLines={1}>{v}</T>
@@ -392,7 +448,8 @@ export default function LeagueScreen() {
   // Prizes pay out once the dispute window has closed and no challenge is open (the program checks the same).
   const claimable = !!l?.dispute && Date.now() >= l.dispute.until && !(l.dispute.challenge && !l.dispute.challenge.resolved)
   const reload = () => Promise.all([league.refetch(), board.refetch()])
-  const draft = useDraft(l, reload, k)
+  const [locked, setLocked] = useState(false)
+  const draft = useDraft(l, () => { feel.locked(); setLocked(true); setTimeout(() => setLocked(false), 2600); void reload() }, k)
   const link = `ekor://league/${id}${k ? `?k=${k}` : ''}`
   useEffect(() => {
     if (l?.private && k) void rememberLeague({ id, k })
@@ -400,10 +457,12 @@ export default function LeagueScreen() {
   const drafting = !!l && status === 'open' && mine < 0
   const split = l ? splitFor(l.format, rows.filter((r) => !r.invalid).length) : []
   const prize = (i: number) => (l && l.pot !== '0' && i < split.length && status !== 'open' ? skr(String((BigInt(l.pot) * BigInt(split[i])) / 100n)) : null)
-  const clock = !l ? '' : status === 'open' ? countdown(l.lockTs) : status === 'live' ? countdown(l.endTs) : status === 'ended' ? 'Settling' : 'Final'
+  const now = useTick()
+  const clock = !l ? '' : status === 'open' ? tote(l.lockTs, now) : status === 'live' ? tote(l.endTs, now) : status === 'ended' ? 'Settling' : 'Final'
   const clockLabel = status === 'open' ? 'until draft closes' : status === 'live' ? 'until week ends' : 'results'
   return (
     <View style={{ flex: 1, backgroundColor: C.turf }}>
+    <Turf />
     <ScrollView
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: drafting ? 16 : insets.bottom + 16, paddingHorizontal: 20 }}
@@ -481,6 +540,7 @@ export default function LeagueScreen() {
                   )}
                 </View>
               ) : null}
+              <RaceTrack rows={rows} mine={mine} index={index} status={status ?? 'open'} lockTs={l.lockTs} endTs={l.endTs} places={split.length} />
               <T f="display" style={{ fontSize: 26, marginBottom: 4 }}>{status === 'open' ? 'In the draft' : 'Standings'}</T>
               <View style={{ borderTopWidth: 1, borderColor: C.rail }}>
                 {rows.map((r, i) => (
@@ -503,6 +563,18 @@ export default function LeagueScreen() {
       )}
       {drafting ? null : <Attribution center />}
     </ScrollView>
+    {locked ? (
+      // The lock moment: your five go into the stalls.
+      <Pressable onPress={() => setLocked(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,44,33,0.92)', alignItems: 'center', justifyContent: 'center', padding: 32 }} accessibilityRole="button" accessibilityLabel="Team locked in. Tap to close">
+        <Pop style={{ alignItems: 'center' }}>
+          <View style={{ backgroundColor: C.silk, borderRadius: 8, paddingHorizontal: 26, paddingVertical: 14, transform: [{ rotate: '-4deg' }] }}>
+            <T f="black" style={{ fontSize: 52, lineHeight: 56, color: C.deep }}>Locked in</T>
+          </View>
+          <T f="display" style={{ fontSize: 26, marginTop: 22, textAlign: 'center' }}>Your five are in the stalls</T>
+          <T style={{ fontSize: 16, color: C.dim, marginTop: 6, textAlign: 'center' }}>Written to Solana. The race starts when the draft closes.</T>
+        </Pop>
+      </Pressable>
+    ) : null}
     {drafting ? (
       <View style={{ paddingBottom: insets.bottom + 8, backgroundColor: C.deep }}>
         <DraftBar d={draft} />

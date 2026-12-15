@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Pressable, View } from 'react-native'
 import Svg, { Polyline } from 'react-native-svg'
 import { useWallet } from '../lib/wallet'
 import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
-import { Attribution, Btn, C, Err, Form, Pct, T, TIER, TierTag, TokenLogo } from './ui'
+import { Attribution, Btn, C, Err, feel, Form, Pct, Pop, T, TIER, TierTag, TokenLogo } from './ui'
 
 const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2, benchMaxCost: 12 }
 const FILTER = { all: 'All', fresh: 'Fresh', menengah: 'Mid', mapan: 'Established' } as const
@@ -72,9 +72,9 @@ function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; b
       accessibilityRole="checkbox"
       accessibilityState={{ checked: picked }}
       accessibilityLabel={`${c.symbol}, ${TIER[c.tier].label}, salary ${c.cost}`}
-      style={{ flexDirection: 'row', backgroundColor: picked ? '#16503C' : 'transparent', borderBottomWidth: 1, borderColor: C.rail }}
+      style={({ pressed }) => ({ flexDirection: 'row', backgroundColor: picked ? '#16503C' : pressed ? '#12473A' : 'transparent', borderBottomWidth: 1, borderColor: C.rail })}
     >
-      <View style={{ width: 5, backgroundColor: TIER[c.tier].color }} />
+      <View style={{ width: picked ? 8 : 5, backgroundColor: TIER[c.tier].color, shadowColor: TIER[c.tier].color, shadowOpacity: picked ? 0.9 : 0, shadowRadius: 10, elevation: picked ? 6 : 0 }} />
       <View style={{ flex: 1, paddingVertical: 14, paddingLeft: 12, paddingRight: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ width: 42, height: 42, borderRadius: 21, marginRight: 12, borderWidth: 2.5, borderColor: picked ? C.silk : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
@@ -118,6 +118,7 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
   const spent = sel.reduce((a, c) => a + c.cost, 0)
 
   const toggle = (t: string) => {
+    feel.pick()
     const i = picks.indexOf(t)
     if (t === bench) return setBench(null)
     // A full team: a cheap token goes on the bench instead (it steps in if a pick gets rugged).
@@ -140,7 +141,7 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
     },
     onSuccess: onEntered,
   })
-  return { league, picks, sel, spent, captain, setCaptain, filter, setFilter, toggle, enter, why: problem(sel), bench: bench ? byToken.get(bench) ?? null : null }
+  return { league, picks, sel, spent, captain, setCaptain: (i: number) => { feel.captain(); setCaptain(i) }, filter, setFilter, toggle, enter, why: problem(sel), bench: bench ? byToken.get(bench) ?? null : null }
 }
 type DraftState = ReturnType<typeof useDraft>
 
@@ -181,6 +182,13 @@ export function DraftList({ d }: { d: DraftState }) {
   )
 }
 
+// The salary bar slides to its new width instead of jumping.
+function Fill({ pct, color }: { pct: number; color: string }) {
+  const v = useRef(new Animated.Value(pct)).current
+  useEffect(() => { Animated.spring(v, { toValue: pct, useNativeDriver: false, speed: 16, bounciness: 6 }).start() }, [v, pct])
+  return <Animated.View style={{ width: v.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), height: '100%', backgroundColor: color }} />
+}
+
 // Pinned to the bottom of the league screen: the team, the salary cap and the lock button stay in reach.
 export function DraftBar({ d }: { d: DraftState }) {
   const over = d.spent > RULES.cap
@@ -193,19 +201,19 @@ export function DraftBar({ d }: { d: DraftState }) {
         </T>
       </View>
       <View style={{ height: 6, borderRadius: 3, backgroundColor: C.rail, marginBottom: 10, overflow: 'hidden' }}>
-        <View style={{ width: `${Math.min(100, (d.spent / RULES.cap) * 100)}%`, height: '100%', backgroundColor: over ? C.loss : C.silk }} />
+        <Fill pct={Math.min(100, (d.spent / RULES.cap) * 100)} color={over ? C.loss : C.silk} />
       </View>
       <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
         {Array.from({ length: RULES.picks }, (_, i) => {
           const c = d.sel[i]
           const cap = !!c && i === d.captain
           return (
+            <Pop key={c ? `${i}-${c.token}` : `e${i}`} style={{ flex: 1 }}>
             <Pressable
-              key={i}
               disabled={!c}
               onPress={() => d.setCaptain(i)}
               accessibilityLabel={c ? `${c.symbol}${cap ? ', captain' : ', make captain'}` : 'empty pick'}
-              style={{ flex: 1, height: 50, borderRadius: 8, flexDirection: 'row', overflow: 'hidden', backgroundColor: c ? C.rail : 'transparent', borderWidth: c ? (cap ? 2 : 0) : 1.5, borderStyle: c ? 'solid' : 'dashed', borderColor: cap ? C.silk : C.rail }}
+              style={{ height: 50, borderRadius: 8, flexDirection: 'row', overflow: 'hidden', backgroundColor: c ? C.rail : 'transparent', borderWidth: c ? (cap ? 2 : 0) : 1.5, borderStyle: c ? 'solid' : 'dashed', borderColor: cap ? C.silk : C.rail }}
             >
               {c ? <View style={{ width: 4, backgroundColor: TIER[c.tier].color }} /> : null}
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -219,6 +227,7 @@ export function DraftBar({ d }: { d: DraftState }) {
                 )}
               </View>
             </Pressable>
+            </Pop>
           )
         })}
       </View>
