@@ -19,22 +19,19 @@ Scaffolded on 14 Dec 2026 from the official Solana Mobile template (`npx solana-
 
 **Get it:** [latest APK](https://github.com/PugarHuda/ekor/releases/latest) for Android, Seeker or an emulator with the Fake Wallet.
 
-## How it works
+## Judge's 2-minute tour
 
-1. **Draft.** Every league gets a draft pool of about 60 tokens from CoinGecko's onchain data: trending pools, new pools and the top pools on Solana. Majors and stablecoins are left out, and so is any pool under $30K liquidity. Each token has a tier and a salary:
-   - **Fresh** (pool younger than 7 days) scores ×1.5
-   - **Menengah** (mid) scores ×1.2
-   - **Mapan** (established, FDV ≥ $50M) scores ×1
-   
-   The salary grows with liquidity and with trading heat (24h volume against liquidity), from 8 to 30. A team is 5 tokens under a 90 cap, with at least 1 Fresh and at most 2 Mapan. The captain scores ×2. Each row shows racecard **form figures**: up or down, day by day, for the last week.
-   
-   Optional **bench pick**: a sixth token with salary 12 or less. If one of your five gets rugged (under 20% of its liquidity left), the bench steps in for it, without the captain bonus. It is stored onchain in its own `Bench` account (`set_bench`).
-2. **Lock.** The player signs the `enter` transaction with Mobile Wallet Adapter. The picks are stored in an `Entry` account, so nobody can change them later, the server included. The server pays the network fee, so a new wallet can play.
-3. **Score.** Per token: half the price return (capped to −100…+200%), +30 if it kept half its liquidity, up to +40 for liquidity kept, −60 if 80% of the liquidity left. Start and end prices are medians of 15-minute snapshots (the first 2 hours after lock, the last 6 hours of the week), so one manipulated print can't swing a score.
-4. **Follow the week.** The board shows, for every pick, how much of its liquidity is still there and what share of teams picked it. The **Ekor Index**, the most liquid team the rules allow, sits among the standings as a benchmark (never ranked or paid), so you can see whether your picks beat simply buying depth. If one of your picks loses half its liquidity, your phone tells you.
-5. **Settle.** At the end, the oracle publishes the results JSON (start and end prices of every picked token, every score, the payouts) and posts its sha256 plus the merkle root of the payouts onchain. Every raw snapshot is public at `GET /leagues/:id/snapshots`, so anyone can re-run `server/src/score.ts`. The oracle refuses to settle while any picked token has an empty price window; only an admin can settle anyway, and the gaps are listed in the published results. A dispute window follows. Anyone can **challenge** the results onchain (`open_challenge`) with a 10-token bond and a written reason; claims wait until the oracle answers. Upheld: corrected results are posted, the window restarts and the bond is refunded. Rejected: the bond stays in the pot. The oracle has 2 days to answer; after that anyone can expire the challenge (`expire_challenge`), the results stand and the bond goes back, and corrections can never move the payout past 7 days after the league ends. After the window, winners claim with a merkle proof, and the program verifies the proof before it pays from the league vault. `server/scripts/devnet-challenge.ts` runs the whole path against devnet.
-6. **Late swap and How to play.** Until the draft closes you can swap one pick (`swap_pick`), from replacements that keep the team legal. A How to play screen explains the rules on first launch. During the week your score is charted against the Ekor Index, and picks that few teams chose but that score well are marked Contrarian.
-7. **Play with friends.** Create a private league from the app in four formats: top three (60/30/10), winner takes all, 50/50 (the top half shares the pot) or a head-to-head duel, free or with a 10 or 50 SKR entry fee (the fees are the pot; an in-app faucet hands out devnet SKR). It gets a random invite key, carried by its QR code and share link; without it the league can't be opened, and only entries made through the key count. Players in a league get a chat, with every message signed by their wallet. Your record shows leagues played, best finish, top-three finishes, your weekly streak and badges (Winner, Podium, Beat the Index, Rug dodger).
+1. **Install.** [`ekor.apk`](https://github.com/PugarHuda/ekor/releases/latest) on an Android phone or emulator, plus a wallet: Solana Mobile's [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases/download/%40solana-mobile/wallet-standard-mobile%400.7.2/fakewallet-v1-debug.apk) is enough. No SOL needed: Ekor sponsors every transaction. On a Seeker it connects through Seeker Connect.
+2. **Connect, then tap the yellow ticket** of the open weekly league.
+3. **Check a token** ("Check token safety"): mint and freeze authority, top-10 holders, 24h buys and sells, a 7-day chart, all from CoinGecko.
+4. **Draft five** under the 90 cap (at least one Fresh), tap a pick to make it captain, optionally add a bench pick, **Lock team & enter**, and sign. Your picks are now in a Solana program.
+5. **Then try:** the standings (liquidity kept, Ekor Index, your score chart once the league is live), **Rug Radar** from the home screen, **scan any token's QR** ("Scan an invite or check any token"), and **Create one** under Leagues with friends for a private head-to-head.
+
+How it works in detail, with the trust model: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Running it yourself: [docs/SETUP.md](docs/SETUP.md).
+
+## In one paragraph
+
+Draft five long-tail Solana tokens for a week. Each scores on its price return **and on whether its liquidity stayed**: a rug costs points, a cheap bench pick can step in, your phone warns you by push or Telegram when a pick drains, and the Ekor Index shows whether you beat simply buying depth. Picks live in a Solana program; prizes pay from the league vault only after 2 of 3 attestations to the posted results (the oracle, an independent verifier in CI that recomputes everything, an offline key), and anyone can challenge them onchain with a bond. Winners get badge NFTs.
 
 ## How the CoinGecko API is used
 
@@ -52,7 +49,6 @@ The server is the only thing that holds the API key: the APK never sees it (see 
 | `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Price chart on the token card |
 
 Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 15 minutes. Following the [attribution guide](https://brand.coingecko.com/resources/attribution-guide), the app shows "Powered by CoinGecko API", linked to coingecko.com/en/api, right above the draft pool and under the standings, and the widget carries the same line.
-
 ## How Solana Mobile is used
 
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect, and sign the `enter` and `claim` transactions. The server partly signs as fee payer, and the wallet adds the player's signature (`src/lib/use-sponsored-tx.ts`).
@@ -68,63 +64,18 @@ Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a 
 - **Badges**: winners, podium finishers and players who beat the Index in a weekly league get a 1-of-1 Token-2022 NFT with onchain metadata (`server/src/badges.ts`).
 - **Farcaster**: share pages carry Frame tags, so a shared team shows up with buttons in Farcaster clients.
 - **Camera**: scan a friend's league invite (`ekor://league/<id>`) to join, or scan any Solana token's QR code (a bare mint address or a `solana:` link with `spl-token`) to get its safety card before you buy or draft it: mint and freeze authority, top-10 holders, 24h buys against sells, GT score and a 7-day chart, plus whether it is in this week's draft pool.
-
-## Repository
-
-```
-anchor/programs/ekor   Anchor program: create_league, fund, enter, settle, claim
-anchor/src/client/js   Codama-generated TypeScript client
-server/                Hono server: CoinGecko, scoring, results, sponsored transactions
-src/                   Expo app (expo-router)
-src/widget/            Android widget and background refresh
-```
-
 ## Setup
 
-Requirements: Node 24+, pnpm, and for the program Rust, the Solana CLI 3.1 and Anchor 1.1.2.
-
-**Program**
-
-```sh
-cd anchor
-cargo test -p ekor --lib          # merkle, SGT parser
-anchor build
-solana program deploy target/deploy/ekor.so --program-id <program-keypair.json> --url devnet
-cd .. && pnpm codama:js           # regenerate the TypeScript client
+```bash
+# server: the CoinGecko key lives here only, never in the app
+cd server && cp .env.example .env    # CG_PRO_KEY or CG_DEMO_KEY, ORACLE_KEYPAIR, ADMIN_TOKEN, MINT
+pnpm install --ignore-workspace && pnpm test && pnpm start   # API on :8787
+# app
+cd .. && pnpm install && cp .env.example .env   # EXPO_PUBLIC_API_URL = your server
+npx expo prebuild -p android && npx expo run:android
 ```
 
-Devnet program id: `8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c`
-
-**Server**
-
-```sh
-cd server
-cp .env.example .env              # add CG_PRO_KEY or CG_DEMO_KEY, ORACLE_KEYPAIR, ADMIN_TOKEN, MINT
-pnpm install --ignore-workspace
-pnpm test
-pnpm start                        # local: SQLite file, jobs on a timer
-```
-
-Production runs on Vercel (`pnpm deploy`) at https://ekor-api.vercel.app with a Turso (libSQL) database. A Vercel Schedule (`server/vercel.json`, private function `server/src/tick.ts`) snapshots prices, syncs entries and settles leagues every 15 minutes; `.github/workflows/cron.yml` calls `POST /cron` as a backup.
-
-The oracle keypair pays for sponsored transactions and signs settlements: fund it with devnet SOL. Create a league:
-
-```sh
-curl -X POST localhost:8787/admin/leagues -H "authorization: Bearer $ADMIN_TOKEN" \
-  -H 'content-type: application/json' \
-  -d '{"name":"Liga Minggu Ini","lockInMin":60,"durationMin":10080,"sponsorPot":"100000000"}'
-```
-
-**App**
-
-```sh
-pnpm install
-cp .env.example .env              # EXPO_PUBLIC_API_URL = your server
-npx expo prebuild -p android
-npx expo run:android
-```
-
-The APK is built by `.github/workflows/apk.yml` and attached to each GitHub release.
+The full guide (program deploy, devnet mint, leagues, CI workflows, verifier, push and Telegram) is in [docs/SETUP.md](docs/SETUP.md).
 
 ## Not built yet
 
@@ -132,18 +83,6 @@ The APK is built by `.github/workflows/apk.yml` and attached to each GitHub rele
 - **Collectible scout cards.** Badges are 1-of-1 NFTs; tradeable per-token cards are not built.
 - **Phone-to-phone NFC.** Invites can be written to and read from NFC tags, not passed between two phones.
 - **Seeker Connect on real hardware.** It is wired in and used on certified devices, but was only tested in its MWA fallback on the emulator.
-
-## Trust model
-
-The oracle computes the scores, but it can't pay a result on its own word:
-
-- **Picks are onchain.** Entries, bench picks and late swaps live in program accounts; nobody, the server included, can change them after the draft closes.
-- **Data is public.** Every 15-minute snapshot is at `GET /leagues/:id/snapshots`, the results JSON is published and its sha256 is onchain.
-- **2 of 3 attestations before any prize pays.** The program holds a verifier set for the oracle (`set_verifiers`, created once and never changed): the oracle, an independent verifier in GitHub Actions (`.github/workflows/verify.yml`, its own key) and an offline admin key. `claim` pays only when two of them have attested (`attest`) to the posted root of the current settlement. The CI verifier reads entries, bench picks, lock and end times and the vault straight from chain, recomputes every score and the merkle root with the open scoring code, and cross-checks snapshot prices against CoinGecko's own OHLCV for each token's deepest pool. It attests only on a match; a mismatch fails the job.
-- **Challenges.** Anyone can challenge results onchain with a bond during the dispute window; claims wait for the answer, a silent oracle can't hold the pot (the challenge expires after 2 days), and corrections stop 7 days after the league ends.
-
-Known limits: the verifier still takes snapshot *liquidity* and the draft pool from the oracle's API (CoinGecko has no public liquidity history to check against), and the oracle and the admin key both belong to the operator, so together they could reach 2 of 3; the admin key is kept offline for when CI is down.
-
 ## License
 
 MIT
