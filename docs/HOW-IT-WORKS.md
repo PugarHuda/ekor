@@ -52,6 +52,7 @@ The oracle computes the scores, but it can't pay a result on its own word:
 
 ### Known limits
 
+- Weekly League #1's start window (15 Dec, 11:27 to 13:27 UTC) has no liquidity records from the verifier: it was reading CoinGecko's keyed endpoint and was rate-limited by the public devnet RPC (both fixed). So for that league it will refuse to attest, and its prizes need the oracle and the offline admin key.
 - All three keys belong to the operator. The verifier is a separate program with a separate key, not a separate party: the oracle and the admin key together reach 2 of 3.
 - A 10-minute dispute window suits a devnet demo. Real prizes need a day or more.
 - The verifier takes the draft pool and the league format from the oracle's API.

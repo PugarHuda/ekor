@@ -10,7 +10,7 @@
 // What it still takes from the oracle's API: the draft pool and the format. A failed check means no attestation, and anyone can open a challenge.
 // usage: VERIFIER_KEYPAIR='[...]' ORACLE=<address> node verify.mjs
 import {
-  address, appendTransactionMessageInstructions, createKeyPairSignerFromBytes, createSolanaRpc, createTransactionMessage,
+  address, appendTransactionMessageInstructions, createKeyPairSignerFromBytes, createDefaultRpcTransport, createSolanaRpcFromTransport, createTransactionMessage,
   getAddressEncoder, getBase64EncodedWireTransaction, getI64Encoder, getProgramDerivedAddress, getSignatureFromTransaction, pipe,
   setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash, signTransactionMessageWithSigners,
   type Address, type Base58EncodedBytes,
@@ -25,7 +25,8 @@ import { build, leaf } from '../src/merkle.ts'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 const API = process.env.API_URL ?? 'https://ekor-api.vercel.app'
-const CG = 'https://api.coingecko.com/api/v3/onchain/networks/solana' // CoinGecko's keyless public onchain API
+// CoinGecko's public onchain data without a key (GeckoTerminal API). api.coingecko.com's onchain endpoints now need one.
+const CG = process.env.CG_ONCHAIN ?? 'https://api.geckoterminal.com/api/v2/networks/solana'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // Protocol constants, not taken from the API: start price = median of the first 2h after lock, end = last 6h.
 const START_WINDOW = 2 * 3_600_000, END_WINDOW = 6 * 3_600_000
@@ -70,7 +71,16 @@ export function liquidityCheck(d: any, seen: Seen[], picked: string[]): string |
     }
   return null
 }
-const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
+// The public devnet RPC answers 429 under load: every call is retried with a growing pause instead of crashing the round.
+const transport = createDefaultRpcTransport({ url: process.env.RPC_URL ?? 'https://api.devnet.solana.com' })
+const rpc = createSolanaRpcFromTransport((async (req: any) => {
+  for (let i = 0; ; i++) {
+    try { return await transport(req) } catch (e: any) {
+      if (i >= 6 || !/429|Too Many|fetch failed/i.test(String(e?.message) + JSON.stringify(e?.context ?? {}))) throw e
+      await sleep(3000 * (i + 1))
+    }
+  }
+}) as typeof transport)
 const me = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(process.env.VERIFIER_KEYPAIR!)))
 const oracle = address(process.env.ORACLE!)
 const enc = getAddressEncoder()
