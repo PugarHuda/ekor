@@ -181,7 +181,7 @@ app.get('/verify/:address', async (c) => {
   const [start, end] = await Promise.all([q.snapsOf(tokens, l.lock_ts, l.lock_ts + START_WINDOW), q.snapsOf(tokens, l.end_ts - END_WINDOW, l.end_ts)])
   return c.json({
     lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW, format: l.format ?? 'top3',
-    pot: JSON.parse(r.body).pot, universe: universe.map((u) => ({ token: u.token, tier: u.tier, cost: u.cost })),
+    pot: JSON.parse(r.body).pot, universe: universe.map((u) => ({ token: u.token, tier: u.tier, cost: u.cost, pool: u.pool })),
     invited: l.private ? [...(await q.invited(l.id))] : null, snapshots: [...start, ...end],
   })
 })
