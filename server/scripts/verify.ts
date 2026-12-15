@@ -31,6 +31,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const START_WINDOW = 2 * 3_600_000, END_WINDOW = 6 * 3_600_000
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const DATA = process.env.VERIFIER_DATA ?? 'verifier-data'
+// Leagues that lock after this moment must have the verifier's own liquidity records, or they are not attested.
+export const RECORDING_SINCE = Date.parse('2026-12-15T06:00:00Z')
 type Seen = { token: string; ts: number; liq: number }
 const seenFile = (league: string) => `${DATA}/${league}.json`
 const readSeen = (league: string): Seen[] => (existsSync(seenFile(league)) ? JSON.parse(readFileSync(seenFile(league), 'utf8')) : [])
@@ -43,6 +45,7 @@ async function observe(league: Address, lockTs: number, endTs: number, picked: s
   const seen = readSeen(league)
   for (let i = 0; i < picked.length; i += 30) {
     const res = await cgGet(`/tokens/multi/${picked.slice(i, i + 30).join(',')}`)
+    if (!res?.data) console.log(`${league}: CoinGecko returned no liquidity this run`)
     for (const d of res?.data ?? []) seen.push({ token: d.attributes.address, ts: now, liq: Number(d.attributes.total_reserve_in_usd) || 0 })
     await sleep(2500)
   }
@@ -58,7 +61,10 @@ export function liquidityCheck(d: any, seen: Seen[], picked: string[]): string |
     for (const [from, to] of [[d.lock_ts, d.lock_ts + d.start_window], [d.end_ts - d.end_window, d.end_ts]]) {
       const mine = mid(seen.filter((s) => s.token === token && s.ts >= from && s.ts <= to).map((s) => s.liq))
       const ours = mid((d.snapshots as { token: string; ts: number; liq: number }[]).filter((s) => s.token === token && s.ts >= from && s.ts <= to).map((s) => s.liq))
-      if (mine == null) continue // the verifier wasn't running in this window
+      if (mine == null) {
+        if (d.lock_ts >= RECORDING_SINCE) return `no verifier record of ${token} in a scoring window` // fail closed
+        continue // league locked before the verifier kept records
+      }
       if (ours == null) return `no oracle liquidity for ${token}`
       if (mine === 0 ? ours > 1000 : Math.abs(ours / mine - 1) > 0.35) return `${token}: oracle liquidity ${Math.round(ours)} vs verifier ${Math.round(mine)}`
     }
@@ -148,6 +154,8 @@ if (!process.env.VERIFY_LIB) {
     const lockTs = Number(l.lockTs) * 1000, endTs = Number(l.endTs) * 1000
     if (Date.now() < lockTs || Date.now() > endTs) continue
     const picks = (await accounts(getEntrySize(), 8n, league)).flatMap((a: any) => getEntryDecoder().decode(b64(a.account.data)).picks.map(String))
+    const benches = (await accounts(getBenchSize(), 8n, league)).map((a: any) => String(getBenchDecoder().decode(b64(a.account.data)).token))
+    picks.push(...benches)
     const n = await observe(league, lockTs, endTs, [...new Set(picks)])
     if (n) console.log(`${league}: recorded liquidity, ${n} observations so far`)
   }
