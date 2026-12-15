@@ -27,6 +27,7 @@ pub fn set(ctx: Context<SetVerifiers>, keys: [Pubkey; MAX_VERIFIERS], threshold:
     v.authority = ctx.accounts.authority.key();
     v.keys = keys;
     v.threshold = threshold;
+    v.since = Clock::get()?.unix_timestamp;
     v.bump = ctx.bumps.verifiers;
     Ok(())
 }
@@ -39,8 +40,8 @@ pub struct Attest<'info> {
     pub league: Account<'info, League>,
     #[account(seeds = [VERIFIERS_SEED, league.authority.as_ref()], bump = verifiers.bump)]
     pub verifiers: Account<'info, Verifiers>,
-    /// One per verifier and root: a corrected root needs fresh attestations.
-    #[account(init, payer = verifier, space = 8 + Attestation::INIT_SPACE, seeds = [ATTEST_SEED, league.key().as_ref(), verifier.key().as_ref(), root.as_ref()], bump)]
+    /// One per verifier, root and settlement: a corrected root needs fresh attestations.
+    #[account(init, payer = verifier, space = 8 + Attestation::INIT_SPACE, seeds = [ATTEST_SEED, league.key().as_ref(), verifier.key().as_ref(), root.as_ref(), &league.settled_at.to_le_bytes()], bump)]
     pub attestation: Account<'info, Attestation>,
     pub system_program: Program<'info, System>,
 }
@@ -54,6 +55,7 @@ pub fn attest(ctx: Context<Attest>, root: [u8; 32]) -> Result<()> {
     a.league = league.key();
     a.verifier = ctx.accounts.verifier.key();
     a.root = root;
+    a.settled_at = league.settled_at;
     a.bump = ctx.bumps.attestation;
     Ok(())
 }
@@ -66,7 +68,7 @@ pub fn attested(league: &Account<League>, verifiers: &Verifiers, remaining: &[Ac
             continue;
         }
         let Ok(a) = Attestation::try_deserialize(&mut &acc.try_borrow_data()?[..]) else { continue };
-        if a.league == league.key() && a.root == league.root && verifiers.keys.contains(&a.verifier) && !seen.contains(&a.verifier) {
+        if a.league == league.key() && a.root == league.root && a.settled_at == league.settled_at && verifiers.keys.contains(&a.verifier) && !seen.contains(&a.verifier) {
             seen.push(a.verifier);
         }
     }

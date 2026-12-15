@@ -51,6 +51,8 @@ pub struct Verifiers {
     pub authority: Pubkey,
     pub keys: [Pubkey; 3],
     pub threshold: u8,
+    /// When the set was created: leagues settled before it keep paying without attestations.
+    pub since: i64,
     pub bump: u8,
 }
 
@@ -61,6 +63,8 @@ pub struct Attestation {
     pub league: Pubkey,
     pub verifier: Pubkey,
     pub root: [u8; 32],
+    /// The settlement it attests to: a later correction, even back to the same root, needs a fresh attestation.
+    pub settled_at: i64,
     pub bump: u8,
 }
 

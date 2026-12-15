@@ -45,7 +45,10 @@ pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<
     if !vs.data_is_empty() {
         require_keys_eq!(*vs.owner, crate::ID, EkorError::BadVerifiers);
         let v = Verifiers::try_deserialize(&mut &vs.try_borrow_data()?[..])?;
-        require!(attested(league, &v, ctx.remaining_accounts)? >= v.threshold, EkorError::NotAttested);
+        // Only settlements after the set existed need it; earlier leagues were settled under the old rules.
+        if league.settled_at >= v.since {
+            require!(attested(league, &v, ctx.remaining_accounts)? >= v.threshold, EkorError::NotAttested);
+        }
     }
     require!(proof.len() <= MAX_PROOF, EkorError::ProofTooLong);
     let leaf = merkle::leaf(&ctx.accounts.entry.key().to_bytes(), amount);
