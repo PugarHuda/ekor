@@ -18,6 +18,7 @@ export const app = new Hono()
 app.use('*', cors())
 app.onError((e, c) => {
   console.error(e)
+  if (e instanceof SyntaxError) return c.json({ error: 'the request body is not valid JSON' }, 400)
   return c.json({ error: e.message }, e.message === 'league not found' ? 404 : 500)
 })
 
@@ -29,7 +30,7 @@ const view = async (l: LeagueRow) => ({
 })
 // A private league answers only to its invite key (carried by its QR code and share link), so ids can't be guessed.
 const mustLeague = async (id: string, key?: string | null, admin = false) => {
-  const l = await q.league(Number(id))
+  const l = /^\d{1,9}$/.test(id) ? await q.league(Number(id)) : undefined
   if (!l || (l.private && !admin && key !== l.invite)) throw new Error('league not found')
   return l
 }
@@ -226,7 +227,7 @@ app.get('/ekor-icon.png', async (c) => c.body(new Uint8Array(readFileSync(join(p
 const API_ORIGIN = process.env.PUBLIC_API_URL ?? 'https://ekor-api.vercel.app'
 app.get('/badges/:file', async (c) => {
   const [id, ext] = c.req.param('file').split('.')
-  const b = await q.badge(Number(id))
+  const b = await q.badge(Number(id) || 0)
   if (!b) return c.json({ error: 'no such badge' }, 404)
   const k = BADGE[b.kind as BadgeKind]
   if (ext === 'png') return c.body(new Uint8Array(badgePng(k.title, b.league_name, k.line)), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' })
@@ -411,6 +412,7 @@ app.post('/actions/league/:id', async (c) => {
 // Wallets return a signed payload: the bare 64-byte signature, or the message with the signature before or after it.
 export async function signedBy(player: string, msg: Uint8Array, payload: Uint8Array) {
   const key = await getPublicKeyFromAddress(address(player))
+  if (payload.length < 64) return false
   const candidates = payload.length === 64 ? [payload] : [payload.slice(0, 64), payload.slice(-64)]
   for (const sig of candidates) if (await verifySignature(key, signatureBytes(sig), msg).catch(() => false)) return true
   return false
@@ -875,9 +877,16 @@ export async function tick() {
       out[name] = e.message
     }
   }
-  await step('snapshot', snapshot)
+  // Scores rest on the snapshots, so this step gets a second chance.
+  await step('snapshot', () => snapshot().catch(() => new Promise((r) => setTimeout(r, 5000)).then(snapshot)))
   await step('sync', async () => {
-    for (const l of await q.leagues()) if ((await status(l)) !== 'settled') await syncEntries(l)
+    // The public devnet RPC rate-limits: one league's 429 is retried and never stops the others.
+    const failed: string[] = []
+    for (const l of await q.leagues()) {
+      if ((await status(l)) === 'settled') continue
+      await syncEntries(l).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => syncEntries(l))).catch((e) => failed.push(`${l.id}: ${String(e.message).slice(0, 60)}`))
+    }
+    if (failed.length) throw new Error(failed.join('; '))
   })
   await step('settle', settleDue)
   await step('challenges', expireDue)

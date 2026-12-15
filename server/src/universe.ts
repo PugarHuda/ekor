@@ -64,6 +64,7 @@ export function checkBench(bench: string, picks: string[], universe: Card[]): st
 // Returns the reason a lineup is invalid, or null. The app enforces the same rules;
 // the server re-checks because picks are just bytes onchain.
 export function checkLineup(picks: string[], captain: number, universe: Card[]): string | null {
+  if (!Array.isArray(picks)) return `pick exactly ${RULES.picks} tokens`
   const byToken = new Map(universe.map((c) => [c.token, c]))
   if (picks.length !== RULES.picks) return `pick exactly ${RULES.picks} tokens`
   if (new Set(picks).size !== picks.length) return 'duplicate token'

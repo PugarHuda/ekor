@@ -77,3 +77,12 @@ test('chat signatures: bare, appended or prepended; wrong signer refused', async
   assert.equal(await signedBy(kp.address, msg, new Uint8Array([...sig, ...msg])), true)
   assert.equal(await signedBy(other.address, msg, sig), false)
 })
+
+test('a failed start is retried, not remembered; a good one runs once', async () => {
+  const { once } = await import('./db.ts')
+  let n = 0
+  const setup = once(async () => { if (++n === 1) throw new Error('fetch failed'); return n })
+  await assert.rejects(setup(), /fetch failed/)
+  assert.equal(await setup(), 2)
+  assert.equal(await setup(), 2)
+})

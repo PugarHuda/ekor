@@ -3,7 +3,14 @@ import { createClient } from '@libsql/client'
 // SQLite everywhere: a local file in development, Turso (libSQL) in production.
 const client = createClient({ url: process.env.TURSO_DATABASE_URL ?? `file:${process.env.DB_PATH ?? 'ekor.db'}`, authToken: process.env.TURSO_AUTH_TOKEN })
 
-const ready = client.executeMultiple(`
+// Runs `fn` once and remembers the result, but never a failure: a network blip while an instance starts must not
+// poison every later request that instance serves (it did: whole stretches of scheduled ticks failed).
+export function once<T>(fn: () => Promise<T>) {
+  let p: Promise<T> | null = null
+  return () => (p ??= fn().catch((e) => { p = null; throw e }))
+}
+
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS leagues (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, address TEXT, entry_fee TEXT NOT NULL DEFAULT '0',
   lock_ts INTEGER NOT NULL, end_ts INTEGER NOT NULL, require_sgt INTEGER NOT NULL DEFAULT 0,
@@ -50,7 +57,7 @@ CREATE TABLE IF NOT EXISTS rate (
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
-`)
+`
 
 // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error just means done.
 const MIGRATIONS = [
@@ -73,17 +80,28 @@ const MIGRATIONS = [
   // Ekor's own demo wallets: real entries, shown as "Ekor demo" so nobody mistakes them for players.
   'CREATE TABLE IF NOT EXISTS demo_players (player TEXT PRIMARY KEY, label TEXT NOT NULL)',
 ]
-// In order, each on its own: a step that already ran (duplicate column) or fails never blocks the app.
-const migrated = ready.then(async () => {
-  for (const sql of MIGRATIONS) await client.execute(sql).catch(() => null)
+// In order, each on its own: a step that already ran (duplicate column) never blocks the app.
+const setup = once(async () => {
+  await client.executeMultiple(SCHEMA)
+  for (const sql of MIGRATIONS) await client.execute(sql).catch((e) => { if (/fetch failed/.test(String(e?.message))) throw e })
 })
+// A dropped connection is tried again. Only for work that is safe to repeat: setup and reads.
+async function again<T>(fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await fn() } catch (e: any) {
+      if (i >= 2 || !/fetch failed|ECONNRESET|socket|timeout/i.test(String(e?.message))) throw e
+      await new Promise((r) => setTimeout(r, 400 * (i + 1)))
+    }
+  }
+}
 
 async function all<T>(sql: string, args: (string | number | null)[] = []) {
-  await migrated
-  return (await client.execute({ sql, args })).rows.map((r) => ({ ...r })) as T[]
+  await again(setup)
+  const go = async () => (await client.execute({ sql, args })).rows.map((r) => ({ ...r })) as T[]
+  return /^\s*SELECT/i.test(sql) ? again(go) : go()
 }
 const run = async (sql: string, args: (string | number | null)[]) => {
-  await migrated
+  await again(setup)
   await client.execute({ sql, args })
 }
 
@@ -103,7 +121,7 @@ export const q = {
   upsertEntry: (e: EntryRow) =>
     run('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain, bench) VALUES (?, ?, ?, ?, ?, ?)', [e.league_id, e.entry, e.player, e.picks, e.captain, e.bench ?? null]),
   snaps: async (rows: Snap[]) => {
-    await ready
+    await again(setup)
     await client.batch(rows.map((s) => ({ sql: 'INSERT OR IGNORE INTO snapshots (token, ts, price, liq) VALUES (?, ?, ?, ?)', args: [s.token, s.ts, s.price, s.liq] })), 'write')
   },
   // Every snapshot of these tokens in [from, to]; the scorer slices windows from it in memory.
