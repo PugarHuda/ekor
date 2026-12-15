@@ -35,7 +35,8 @@
             }
           ]
         }
-      ]
+      ],
+      "versionCode": 4
     },
     "plugins": [
       [
@@ -88,6 +89,7 @@
       ]
     ],
     "icon": "./assets/icon.png",
-    "backgroundColor": "#0F3D2E"
+    "backgroundColor": "#0F3D2E",
+    "version": "0.3.3"
   }
 }

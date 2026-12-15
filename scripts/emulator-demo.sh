@@ -61,6 +61,8 @@ adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
 adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Invite via QR' && sleep 3 && shot qr
 # What a scanned token QR opens (the camera can't see a QR in CI, so open the same route by deep link).
 adb shell am start -a android.intent.action.VIEW -d "ekor://token/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" $PKG >/dev/null; sleep 10; shot token-scan
+adb shell am start -a android.intent.action.VIEW -d "ekor://radar" $PKG >/dev/null; sleep 8; shot radar
+adb shell am start -a android.intent.action.VIEW -d "ekor://create" $PKG >/dev/null; sleep 4; shot create
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
