@@ -368,7 +368,7 @@ app.post('/push/register', async (c) => {
   const net = createHmac('sha256', process.env.ADMIN_TOKEN ?? 'ekor').update(c.req.header('x-real-ip') ?? 'local').digest('hex').slice(0, 16)
   // Hard cap for new devices; a device already registered always gets through, so it can't be locked out.
   // ponytail: unsigned on purpose (no wallet prompt on every launch); a signed registration closes the rest if needed.
-  if (!(await q.hasPushToken(token)) && (await q.pushTokenCount(player)) >= 10) return c.json({ error: 'too many devices for this wallet' }, 429)
+  if (!(await q.hasPushToken(token, player)) && (await q.pushTokenCount(player)) >= 10) return c.json({ error: 'too many devices for this wallet' }, 429)
   await q.pushToken(token, player, net)
   return c.json({ ok: true, push: pushEnabled })
 })
