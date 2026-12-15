@@ -399,13 +399,13 @@ function RaceTrack({ rows, mine, index, status, lockTs, endTs, places }: { rows:
           <View key={r.entry} style={{ height: 34, borderTopWidth: n ? 1 : 0, borderColor: 'rgba(241,238,223,0.10)', backgroundColor: i < places && !stalls ? 'rgba(255,204,51,0.06)' : 'transparent' }}>
             {stalls ? <View style={{ position: 'absolute', left: 31, top: 2, bottom: 2, width: 2, backgroundColor: C.rail }} /> : null}
             <Runner x={at(r.score)} delay={n * 90} color={i === mine ? C.silk : SILKS[parseInt(r.entry.slice(-2), 36) % SILKS.length || 0]} label={String(i + 1)} />
-            {i === mine ? <T f="bold" style={{ position: 'absolute', right: 0, top: 8, fontSize: 13, color: C.silk }}>You</T> : null}
+            {i === mine ? <T f="bold" style={{ position: 'absolute', right: 10, top: 8, fontSize: 13, color: C.silk }}>You</T> : null}
           </View>
         ))}
         {index && !stalls ? (
           <View style={{ height: 34, borderTopWidth: 1, borderColor: 'rgba(241,238,223,0.10)' }}>
             <Runner x={at(index.score)} delay={lanes.length * 90} color={C.dim} label="IX" ghost />
-            <T f="semi" style={{ position: 'absolute', right: 0, top: 8, fontSize: 13, color: C.dim }}>Ekor Index</T>
+            <T f="semi" style={{ position: 'absolute', right: 10, top: 8, fontSize: 13, color: C.dim }}>Ekor Index</T>
           </View>
         ) : null}
         {/* the winning post */}

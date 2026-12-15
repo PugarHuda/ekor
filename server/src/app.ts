@@ -605,6 +605,11 @@ const md = (src: string) => src.split(/\n{2,}/).map((b) => {
   if (/^- /m.test(t)) return `<ul>${t.split(/\n- ?/).map((x) => x.replace(/^- /, '')).filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul>`
   return `<p>${t.replace(/\n/g, ' ')}</p>`
 }).join('\n')
+// Digital Asset Links: ties this domain (the app's wallet identity) to the signed APK, so wallets can verify Ekor.
+app.get('/.well-known/assetlinks.json', (c) => c.json([{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: { namespace: 'android_app', package_name: 'fun.ekor.app', sha256_cert_fingerprints: ['03:4A:B0:2B:17:6D:15:19:D4:16:12:01:44:3D:F5:C7:A3:1F:3C:C9:96:9C:F0:F2:82:F8:8A:75:07:99:DF:BD'] },
+}]))
 const legal = (f: string) => readFileSync(join(process.cwd(), 'legal', f), 'utf8')
 app.get('/privacy', (c) => c.html(page('Ekor privacy policy', md(legal('PRIVACY.md')))))
 app.get('/terms', (c) => c.html(page('Ekor terms of use', md(legal('TERMS.md')))))
