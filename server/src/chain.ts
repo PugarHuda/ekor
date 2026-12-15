@@ -187,9 +187,11 @@ export async function resolveChallenge(league: Address, upheld: boolean, root: U
   const [challenge] = await findChallengePda({ league })
   const c = await fetchMaybeChallenge(rpc, challenge)
   if (!c.exists) throw new Error('no open challenge')
-  return send([getResolveChallengeInstruction({
-    authority: oracle, league, challenge, mint: l.data.mint, challengerToken: await ata(c.data.challenger, l.data.mint), vault: l.data.vault, upheld, root, resultsHash: hash,
-  })])
+  const challengerToken = await ata(c.data.challenger, l.data.mint)
+  return send([
+    getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: c.data.challenger, mint: l.data.mint, ata: challengerToken }), // in case they closed it
+    getResolveChallengeInstruction({ authority: oracle, league, challenge, mint: l.data.mint, challengerToken, vault: l.data.vault, upheld, root, resultsHash: hash }),
+  ])
 }
 
 export async function expireChallenge(league: Address) {
@@ -197,9 +199,11 @@ export async function expireChallenge(league: Address) {
   const [challenge] = await findChallengePda({ league })
   const c = await fetchMaybeChallenge(rpc, challenge)
   if (!c.exists) throw new Error('no open challenge')
-  return send([getExpireChallengeInstruction({
-    league, challenge, rentTo: oracle.address, mint: l.data.mint, challengerToken: await ata(c.data.challenger, l.data.mint), vault: l.data.vault,
-  })])
+  const challengerToken = await ata(c.data.challenger, l.data.mint)
+  return send([
+    getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: c.data.challenger, mint: l.data.mint, ata: challengerToken }),
+    getExpireChallengeInstruction({ league, challenge, rentTo: oracle.address, mint: l.data.mint, challengerToken, vault: l.data.vault }),
+  ])
 }
 
 export const leagueAccount = (league: Address) => fetchLeague(rpc, league)

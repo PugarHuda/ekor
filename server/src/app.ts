@@ -409,7 +409,8 @@ async function expireDue() {
   for (const l of await q.leagues()) {
     if (!l.address || !(await q.result(l.id))) continue
     const ch = await chain.challengeOf(address(l.address))
-    if (ch && !ch.resolved && Date.now() >= ch.openedAt + 2 * 86_400_000) await chain.expireChallenge(address(l.address))
+    if (ch && !ch.resolved && Date.now() >= ch.openedAt + 2 * 86_400_000)
+      await chain.expireChallenge(address(l.address)).catch((e) => console.error(`league ${l.id} challenge not expired: ${e.message}`))
   }
 }
 
@@ -428,7 +429,10 @@ app.post('/admin/leagues/:id/resolve', async (c) => {
   const { upheld } = await c.req.json<{ upheld: boolean }>()
   let root = new Uint8Array(32), hash = new Uint8Array(32)
   if (upheld) {
-    const r = await results(l, await chain.pot(address(l.address!)), l.end_ts, true)
+    // The pot as first settled: the vault now also holds the challenger's bond, which goes back to them.
+    const settled = await q.result(l.id)
+    if (!settled) return c.json({ error: 'not settled yet' }, 409)
+    const r = await results(l, BigInt(JSON.parse(settled.body).pot), l.end_ts, true)
     root = new Uint8Array(r.root)
     hash = new Uint8Array(r.hash)
     await q.replaceResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx: null })
