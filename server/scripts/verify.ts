@@ -22,7 +22,7 @@ import {
 import { median, payouts, splitFor, teamScore, type Obs } from '../src/score.ts'
 import { checkBench, checkLineup, type Card } from '../src/universe.ts'
 import { build, leaf } from '../src/merkle.ts'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 const API = process.env.API_URL ?? 'https://ekor-api.vercel.app'
 const CG = 'https://api.coingecko.com/api/v3/onchain/networks/solana' // CoinGecko's keyless public onchain API
@@ -149,6 +149,14 @@ async function attest(league: Address, root: Uint8Array, settledAt: bigint) {
 if (!process.env.VERIFY_LIB) {
   let mismatches = 0
   const leagues = (await accounts(getLeagueSize(), 8n, oracle)).map((a: any) => ({ address: a.pubkey as Address, l: getLeagueDecoder().decode(b64(a.account.data)) }))
+  // ACTIVE_FILE tells the workflow to keep looping: a league's start window, or its end window and settlement, is
+  // open or about to open (LEAD_MIN minutes ahead). GitHub's own schedule can't be relied on to land inside them.
+  const lead = Number(process.env.LEAD_MIN || 40) * 60_000, at = Date.now()
+  const active = leagues.some(({ l }) => {
+    const lock = Number(l.lockTs) * 1000, end = Number(l.endTs) * 1000
+    return end - lock > 86_400_000 / 2 && ((at >= lock - lead && at <= lock + START_WINDOW) || (at >= end - END_WINDOW - lead && at <= end + 90 * 60_000))
+  })
+  if (process.env.ACTIVE_FILE) active ? writeFileSync(process.env.ACTIVE_FILE, '1') : rmSync(process.env.ACTIVE_FILE, { force: true })
   // Own liquidity records for leagues in a scoring window (settled or not).
   for (const { address: league, l } of leagues) {
     const lockTs = Number(l.lockTs) * 1000, endTs = Number(l.endTs) * 1000

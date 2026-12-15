@@ -6,11 +6,21 @@ on:
   schedule:
     - cron: '17,47 * * * *' # every 30 minutes: inside a scoring window it also records liquidity itself
   workflow_dispatch:
+    inputs:
+      lead:
+        description: Keep running if a scoring window opens within this many minutes
+        default: '40'
+
+permissions:
+  contents: read
+  actions: write # to hand over to a fresh run when a window outlasts this one
+
+concurrency: verify # one at a time; a second run waits
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,11 +37,22 @@ jobs:
       - name: Recompute and attest
         env:
           VERIFIER_KEYPAIR: ${{ secrets.VERIFIER_KEYPAIR }}
+          GH_TOKEN: ${{ github.token }}
+          LEAD_MIN: ${{ inputs.lead }}
+          ACTIVE_FILE: /tmp/active
           ORACLE: 4cRWXbcXbskE7RjGyVrY2a8tb5D7FVbFW4taVe1Ts4nm
         run: |
           cd server
           npx esbuild scripts/verify.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/verify.mjs --log-level=warning
-          node scripts/verify.mjs
+          # Once started it repeats every 25 minutes for as long as a scoring window is open or near.
+          code=0
+          for i in $(seq 1 12); do
+            node scripts/verify.mjs && code=0 || code=$?
+            [ -f /tmp/active ] || break
+            [ "$i" -lt 12 ] && sleep 1500
+          done
+          [ -f /tmp/active ] && gh workflow run verify.yml || true
+          exit $code
       - uses: actions/cache/save@v4
         if: always()
         with:

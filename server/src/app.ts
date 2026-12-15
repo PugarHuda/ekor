@@ -310,7 +310,7 @@ app.post('/leagues/:id/enter-tx', async (c) => {
   // Sponsored entries are budgeted per network, so one person can't fill a free league with throwaway wallets.
   // The Seeker Cup goes further: one entry per Seeker Genesis Token, checked onchain.
   try { address(String(player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
-  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 6) return c.json({ error: 'six entries per day from one network' }, 429)
+  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 12) return c.json({ error: 'twelve entries per day from one network' }, 429)
   // Seeker Cup: one entry per Seeker Genesis Token. SGTs live on mainnet, so on devnet the server checks the
   // wallet's mainnet SGT; on mainnet the program checks it itself (require_sgt, sgt.rs).
   if (l.seeker) {
@@ -401,7 +401,7 @@ app.post('/actions/league/:id', async (c) => {
   const invalid = team ? checkLineup(team.picks, team.captain, universe) : 'no legal team in this pool'
   if (invalid) return fail(`That team doesn't work: ${invalid}.`)
   const symbols = team!.picks.map((p) => universe.find((u) => u.token === p)!.symbol).join(', ')
-  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 6) return c.json({ message: 'Six entries per day from one network.' }, 429)
+  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 12) return c.json({ message: 'Twelve entries per day from one network.' }, 429)
   const transaction = await chain.enterTx(address(l.address!), address(player), team!.picks.map((p) => address(p)), team!.captain)
   return c.json({ type: 'transaction', transaction, message: `Entered ${l.name} with ${symbols} (captain ${symbols.split(', ')[0]}). Open Ekor to follow your team.` }, 200, actionHeaders)
 })
@@ -493,7 +493,7 @@ app.post('/faucet', async (c) => {
   const claim = async () => {
     const day = Date.now() - 86_400_000
     if (await q.faucetSince(day, player)) return 'one top-up per day'
-    if ((await q.hit(`faucet:${net}`, 86_400_000)) > 2) return 'two top-ups per day from one network'
+    if ((await q.hit(`faucet:${net}`, 86_400_000)) > 5) return 'five top-ups per day from one network'
     if ((await q.faucetSince(day)) >= 300) return 'the faucet is empty for today'
     await q.faucet(player)
     return null
