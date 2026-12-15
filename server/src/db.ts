@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS push_tokens (
 CREATE TABLE IF NOT EXISTS push_sent (
   player TEXT NOT NULL, league_id INTEGER NOT NULL, what TEXT NOT NULL, PRIMARY KEY (player, league_id, what)
 );
+CREATE TABLE IF NOT EXISTS faucet (
+  player TEXT NOT NULL, at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -110,5 +113,7 @@ export const q = {
     await run('INSERT OR IGNORE INTO push_sent (player, league_id, what) VALUES (?, ?, ?)', [player, league, what])
     return true
   },
+  faucetSince: async (since: number, player?: string) => Number((await all<{ n: number }>(`SELECT COUNT(*) AS n FROM faucet WHERE at > ?${player ? ' AND player = ?' : ''}`, player ? [since, player] : [since]))[0]?.n ?? 0),
+  faucet: (player: string) => run('INSERT INTO faucet (player, at) VALUES (?, ?)', [player, Date.now()]),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

@@ -15,6 +15,7 @@ const FORMATS: { f: Format; what: string }[] = [
 ]
 const STARTS = [{ m: 60, label: 'In 1 hour' }, { m: 360, label: 'In 6 hours' }, { m: 1440, label: 'Tomorrow' }]
 const DAYS = [1, 3, 7]
+const FEES = [{ v: '0', label: 'Free' }, { v: '10000000', label: '10 SKR' }, { v: '50000000', label: '50 SKR' }]
 
 function Choice({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
   return (
@@ -33,10 +34,11 @@ export default function Create() {
   const [format, setFormat] = useState<Format>('top3')
   const [start, setStart] = useState(360)
   const [days, setDays] = useState(3)
+  const [fee, setFee] = useState('0')
   const create = useMutation({
     mutationFn: async () => {
       const acc = account ?? (await connect())
-      return api.createLeague({ creator: acc.address, name: name.trim(), format, startsInMin: start, days })
+      return api.createLeague({ creator: acc.address, name: name.trim(), format, startsInMin: start, days, entryFee: fee })
     },
     onSuccess: (l) => router.replace(`/league/${l.id}?invite=1&k=${l.invite}`),
   })
@@ -47,7 +49,7 @@ export default function Create() {
         <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Leagues</T>
       </Pressable>
       <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>New league</T>
-      <T style={{ fontSize: 16, lineHeight: 21, color: C.dim, marginTop: 4 }}>A private league for your friends. They join with its QR code or link, and nobody else can find it. Play for bragging rights.</T>
+      <T style={{ fontSize: 16, lineHeight: 21, color: C.dim, marginTop: 4 }}>A private league for your friends. They join with its QR code or link, and nobody else can find it. Play for bragging rights, or set an entry fee and the fees become the pot.</T>
 
       {label('Name')}
       <TextInput
@@ -76,6 +78,11 @@ export default function Create() {
       {label('Draft closes')}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {STARTS.map((s) => <Choice key={s.m} on={start === s.m} label={s.label} onPress={() => setStart(s.m)} />)}
+      </View>
+
+      {label('Entry fee (devnet SKR, the fees are the pot)')}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {FEES.map((f) => <Choice key={f.v} on={fee === f.v} label={f.label} onPress={() => setFee(f.v)} />)}
       </View>
 
       {label('Runs for')}

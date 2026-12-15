@@ -42,7 +42,7 @@ let creating: Promise<unknown> = Promise.resolve()
 const createdBy = new Map<string, number[]>()
 const FORMATS: Record<Format, { maxEntries: number }> = { top3: { maxEntries: 50 }, winner: { maxEntries: 50 }, fifty: { maxEntries: 50 }, duel: { maxEntries: 2 } }
 app.post('/leagues', async (c) => {
-  const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number }>().catch(() => ({}) as any)
+  const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number; entryFee?: string }>().catch(() => ({}) as any)
   let creator: string
   try {
     creator = address(String(b.creator))
@@ -54,6 +54,9 @@ app.post('/leagues', async (c) => {
   const format = (b.format ?? 'top3') as Format
   if (!FORMATS[format]) return c.json({ error: 'unknown format' }, 400)
   const startsInMin = Math.round(Number(b.startsInMin)), days = Math.round(Number(b.days))
+  // Entry fees in (devnet) SKR, 6 decimals: the fees are the pot.
+  const entryFee = ['0', '10000000', '50000000'].includes(String(b.entryFee ?? '0')) ? String(b.entryFee ?? '0') : null
+  if (entryFee === null) return c.json({ error: 'entry fee must be free, 10 or 50 SKR' }, 400)
   if (!(startsInMin >= 30 && startsInMin <= 2 * 1440) || !(days >= 1 && days <= 7)) return c.json({ error: 'start within 30 min to 2 days, run 1 to 7 days' }, 400)
   const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
   if (recent.some((l) => l.creator === creator)) return c.json({ error: 'one new league per wallet per day' }, 429)
@@ -67,7 +70,7 @@ app.post('/leagues', async (c) => {
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
     if (recent.some((l) => l.creator === creator) || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
-    return openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT, maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
+    return openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT, entryFee, maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
   }
   try {
     const l = await (creating = creating.catch(() => null).then(createPrivate)) as LeagueRow
@@ -421,6 +424,25 @@ app.post('/leagues/:id/swap-tx', async (c) => {
   const invalid = checkLineup(next, e.captain, universe) ?? (e.bench ? checkBench(e.bench, next, universe) : null)
   if (invalid) return c.json({ error: invalid }, 400)
   return c.json({ tx: await chain.swapTx(address(l.address!), address(e.entry), address(player), index, address(token)) })
+})
+
+// Devnet faucet for the stand-in SKR, so leagues with entry fees can be played: 100 SKR, once a day per wallet,
+// at most 300 a day in total (each new token account costs the oracle a little rent).
+app.post('/faucet', async (c) => {
+  if (process.env.RPC_URL?.includes('mainnet')) return c.json({ error: 'devnet only' }, 404)
+  const b = await c.req.json<{ player?: string }>().catch(() => ({}) as any)
+  let player: string
+  try {
+    player = address(String(b.player))
+  } catch {
+    return c.json({ error: 'connect a wallet first' }, 400)
+  }
+  const day = Date.now() - 86_400_000
+  if (await q.faucetSince(day, player)) return c.json({ error: 'one top-up per day' }, 429)
+  if ((await q.faucetSince(day)) >= 300) return c.json({ error: 'the faucet is empty for today' }, 429)
+  await q.faucet(player)
+  await chain.mintDemo(address(process.env.MINT!), address(player), 100_000_000n)
+  return c.json({ ok: true, amount: '100000000' })
 })
 
 // Called by the app right after a successful enter, so the board updates before the next sync.

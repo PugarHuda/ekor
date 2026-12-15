@@ -129,7 +129,14 @@ The APK is built by `.github/workflows/apk.yml` and attached to each GitHub rele
 
 ## Trust model
 
-The oracle decides the scores, but it can't pick the winners in secret: the picks are onchain, every snapshot is published, and the results hash is onchain. Anyone can recompute the board and challenge it onchain during the dispute window with a bond; claims wait for the answer, and a silent oracle can't hold the pot (the challenge expires after 2 days, corrections stop 7 days after the end). Funds only leave the vault through a merkle proof that matches the posted root.
+The oracle computes the scores, but it can't pay a result on its own word:
+
+- **Picks are onchain.** Entries, bench picks and late swaps live in program accounts; nobody, the server included, can change them after the draft closes.
+- **Data is public.** Every 15-minute snapshot is at `GET /leagues/:id/snapshots`, the results JSON is published and its sha256 is onchain.
+- **2 of 3 attestations before any prize pays.** The program holds a verifier set for the oracle (`set_verifiers`, created once and never changed): the oracle, an independent verifier in GitHub Actions (`.github/workflows/verify.yml`, its own key) and an offline admin key. `claim` pays only when two of them have attested (`attest`) to the posted root of the current settlement. The CI verifier reads entries, bench picks, lock and end times and the vault straight from chain, recomputes every score and the merkle root with the open scoring code, and cross-checks snapshot prices against CoinGecko's own OHLCV for each token's deepest pool. It attests only on a match; a mismatch fails the job.
+- **Challenges.** Anyone can challenge results onchain with a bond during the dispute window; claims wait for the answer, a silent oracle can't hold the pot (the challenge expires after 2 days), and corrections stop 7 days after the league ends.
+
+Known limits: the verifier still takes snapshot *liquidity* and the draft pool from the oracle's API (CoinGecko has no public liquidity history to check against), and the oracle and the admin key both belong to the operator, so together they could reach 2 of 3; the admin key is kept offline for when CI is down.
 
 ## License
 

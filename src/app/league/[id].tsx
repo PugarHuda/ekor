@@ -12,7 +12,7 @@ import Svg, { Line, Polyline } from 'react-native-svg'
 import { rememberLeague } from '../../lib/store'
 import { pushActive, registerPush } from '../../lib/push'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
-import { Attribution, Btn, C, Err, T } from '../../components/ui'
+import { Attribution, Btn, C, Err, T, TIER } from '../../components/ui'
 
 // Your score through the week (silk) against the Ekor Index (dashed), from the 15-minute snapshots.
 function ScoreChart({ id, k, entry }: { id: number; k?: string; entry: string }) {
@@ -31,6 +31,66 @@ function ScoreChart({ id, k, entry }: { id: number; k?: string; entry: string })
         {pts[0].index != null ? <Polyline points={line((p) => p.index ?? 0)} fill="none" stroke={C.dim} strokeWidth={1.5} strokeDasharray="4 3" /> : null}
         <Polyline points={line((p) => p.score)} fill="none" stroke={C.silk} strokeWidth={2.5} />
       </Svg>
+    </View>
+  )
+}
+
+// Late swap: before the draft closes, replace one pick. Only replacements that keep the team legal are offered
+// (salary cap, one Fresh, at most two Established, not the bench token); the program stores the change.
+function LateSwap({ l, row, k, onDone }: { l: LeagueDetail; row: Row; k?: string; onDone: () => void }) {
+  const { account } = useMobileWallet()
+  const send = useSponsoredTx()
+  const [slot, setSlot] = useState<number | null>(null)
+  const cards = new Map(l.universe.map((c) => [c.token, c]))
+  const legal = (picks: string[]) => {
+    const cs = picks.map((p) => cards.get(p)!)
+    return cs.every(Boolean) && new Set(picks).size === 5 && cs.reduce((a, c) => a + c.cost, 0) <= 90 && cs.some((c) => c.tier === 'fresh') && cs.filter((c) => c.tier === 'mapan').length <= 2
+  }
+  const options = slot == null ? [] : l.universe
+    .filter((c) => !row.picks.includes(c.token) && c.token !== row.bench?.token && legal(row.picks.map((p, i) => (i === slot ? c.token : p))))
+    .sort((a, b) => b.liq - a.liq).slice(0, 12)
+  const go = useMutation({
+    mutationFn: async (token: string) => {
+      const { tx } = await api.swapTx(l.id, { player: account!.address, index: slot!, token }, k)
+      await send(tx)
+      await api.sync(l.id, k)
+    },
+    onSuccess: () => {
+      setSlot(null)
+      onDone()
+    },
+  })
+  return (
+    <View style={{ backgroundColor: C.deep, borderRadius: 10, padding: 14, marginBottom: 16 }}>
+      <T f="display" style={{ fontSize: 22 }}>Your five</T>
+      <T style={{ fontSize: 14, color: C.dim, marginBottom: 8 }}>Until the draft closes you can swap a pick. Tap one to see what fits.</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {row.picks.map((p, i) => {
+          const c = cards.get(p)
+          return (
+            <Pressable key={p} onPress={() => setSlot(slot === i ? null : i)} accessibilityRole="button" accessibilityLabel={`Swap ${c?.symbol ?? 'pick'}`}
+              style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: slot === i ? C.silk : C.rail }}>
+              <T f="bold" style={{ fontSize: 15, color: slot === i ? C.deep : C.chalk }}>{c?.symbol ?? '?'}{i === row.captain ? ' (C)' : ''}</T>
+            </Pressable>
+          )
+        })}
+      </View>
+      {slot != null ? (
+        <View style={{ marginTop: 10, gap: 6 }}>
+          <T f="semi" style={{ fontSize: 15, color: C.dim }}>Swap {cards.get(row.picks[slot])?.symbol} for:</T>
+          {options.map((c) => (
+            <Pressable key={c.token} onPress={() => go.mutate(c.token)} disabled={go.isPending} accessibilityRole="button"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+              <View style={{ width: 4, height: 22, backgroundColor: TIER[c.tier].color }} />
+              <T f="display" style={{ flex: 1, fontSize: 19 }}>{c.symbol}</T>
+              <T style={{ fontSize: 14, color: C.dim }}>Salary {c.cost}</T>
+            </Pressable>
+          ))}
+          {!options.length ? <T style={{ fontSize: 15, color: C.dim }}>No other token keeps the team legal in this slot.</T> : null}
+          {go.isPending ? <T style={{ fontSize: 15, color: C.silk }}>Waiting for your wallet…</T> : null}
+          <Err e={go.error} />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -325,6 +385,7 @@ export default function LeagueScreen() {
                 <T f="semi" style={{ fontSize: 17, color: C.silk, marginBottom: 14 }}>Your team is locked in. Scoring starts when the draft closes.</T>
               ) : null}
               {mine >= 0 && account && (status === 'open' || status === 'live') ? <PushOptIn me={account.address} /> : null}
+              {mine >= 0 && status === 'open' ? <LateSwap l={l} row={rows[mine]} k={k} onDone={() => void reload()} /> : null}
               {status === 'settled' && l.dispute ? <Dispute id={id} k={k} d={l.dispute} onDone={() => void reload()} /> : null}
               {status === 'settled' && mine >= 0 ? (
                 <View style={{ backgroundColor: myWin ? C.silk : C.deep, borderRadius: 6, padding: 20, marginBottom: 18 }}>

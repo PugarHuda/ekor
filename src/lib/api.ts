@@ -71,7 +71,8 @@ export const api = {
   radar: (id: number | 'latest' = 'latest') => req<Radar>(`/radar/${id}`),
   survivors: () => req<{ token: string; symbol: string; image: string | null; tier: Tier; leagues: number; survived: number; kept: number }[]>('/survivors'),
   player: (addr: string) => req<Profile>(`/players/${addr}`),
-  createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number }) =>
+  faucet: (player: string) => req<{ ok: boolean; amount: string }>('/faucet', { method: 'POST', body: JSON.stringify({ player }) }),
+  createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number; entryFee: string }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),
   sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
   enterTx: (id: number, body: { player: string; picks: string[]; captain: number; bench?: string }, k?: string) =>
@@ -84,6 +85,8 @@ export const api = {
   say: (id: number, body: { player: string; text: string; ts: number; signed: string }, k?: string) =>
     req(`/leagues/${id}/chat${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   registerPush: (body: { player: string; token: string; ts: number; signed: string }) => req<{ ok: boolean; push: boolean }>('/push/register', { method: 'POST', body: JSON.stringify(body) }),
+  swapTx: (id: number, body: { player: string; index: number; token: string }, k?: string) =>
+    req<{ tx: string }>(`/leagues/${id}/swap-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 

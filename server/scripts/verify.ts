@@ -24,6 +24,9 @@ import { build, leaf } from '../src/merkle.ts'
 const API = process.env.API_URL ?? 'https://ekor-api.vercel.app'
 const CG = 'https://api.coingecko.com/api/v3/onchain/networks/solana' // CoinGecko's keyless public onchain API
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// Protocol constants, not taken from the API: start price = median of the first 2h after lock, end = last 6h.
+const START_WINDOW = 2 * 3_600_000, END_WINDOW = 6 * 3_600_000
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
 const me = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(process.env.VERIFIER_KEYPAIR!)))
 const oracle = address(process.env.ORACLE!)
@@ -36,8 +39,7 @@ const accounts = async (size: number, offset: bigint, key: Address) =>
 export function recompute(d: any, entries: { entry: string; player: string; picks: string[]; captain: number; bench: string | null }[]) {
   const universe: Card[] = d.universe
   const tier = new Map(universe.map((u) => [u.token, u.tier]))
-  const seen = new Set<string>()
-  const snaps = (d.snapshots as { token: string; ts: number; price: number; liq: number }[]).filter((s) => !seen.has(s.token + s.ts) && seen.add(s.token + s.ts))
+  const snaps = d.snapshots as { token: string; ts: number; price: number; liq: number }[] // deduplicated by the caller
   const window = (t: string, from: number, to: number): Obs => median(snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to))
   const obs = (t: string) => ({ start: window(t, d.lock_ts, d.lock_ts + d.start_window), end: window(t, d.end_ts - d.end_window, d.end_ts), tier: tier.get(t)! })
   const rows = entries
@@ -66,14 +68,13 @@ async function cgGet(path: string) {
   return null
 }
 export async function pricesCheck(d: any, picked: string[]): Promise<string | null> {
-  const pools = new Map((d.universe as { token: string; pool: string }[]).map((u) => [u.token, u.pool]))
   const mid = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[(s.length >> 1) - 1] + s[s.length >> 1]) / 2) : 0 }
   for (const token of picked) {
-    const pool = pools.get(token)
-    if (!pool) return `no pool for ${token}`
-    const info = await cgGet(`/pools/${pool}`)
-    const base = String(info?.data?.relationships?.base_token?.data?.id ?? '').replace(/^solana_/, '')
-    if (base !== token) return `pool ${pool} is not ${token}'s`
+    // The reference pool is the verifier's choice: the token's deepest pool on CoinGecko.
+    if (!BASE58.test(token)) return `bad token address ${token}`
+    const list = await cgGet(`/tokens/${token}/pools?page=1`)
+    const pool = String(((list?.data ?? []) as any[]).sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd))[0]?.attributes?.address ?? '')
+    if (!BASE58.test(pool)) return `no CoinGecko pool for ${token}`
     for (const [from, to] of [[d.lock_ts, d.lock_ts + d.start_window], [d.end_ts - d.end_window, d.end_ts]]) {
       const ours = mid((d.snapshots as { token: string; ts: number; price: number }[]).filter((s) => s.token === token && s.ts >= from && s.ts <= to).map((s) => s.price))
       const o = await cgGet(`/pools/${pool}/ohlcv/minute?aggregate=15&before_timestamp=${Math.floor(to / 1000)}&limit=${Math.ceil((to - from) / 900_000) + 1}`)
@@ -117,9 +118,13 @@ if (!process.env.VERIFY_LIB) {
       continue
     }
     const d = await res.json()
-    // Times from the league account, not the API.
+    // Times from the league account and protocol windows, not the API; snapshots deduplicated once for every check.
     d.lock_ts = Number(l.lockTs) * 1000
     d.end_ts = Number(l.endTs) * 1000
+    d.start_window = START_WINDOW
+    d.end_window = END_WINDOW
+    const seen = new Set<string>()
+    d.snapshots = (d.snapshots as { token: string; ts: number }[]).filter((s) => !seen.has(`${s.token}:${s.ts}`) && !!seen.add(`${s.token}:${s.ts}`))
     const benches = new Map((await accounts(getBenchSize(), 8n, league)).map((a: any) => {
       const b = getBenchDecoder().decode(b64(a.account.data))
       return [b.entry as string, b.token as string]
