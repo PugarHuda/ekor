@@ -1,17 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { api, countdown, short, skr, type Board, type Row, type TokenScore } from '../../lib/api'
+import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
+import { rememberLeague } from '../../lib/store'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
 import { Attribution, C, Err, T } from '../../components/ui'
 
-const SPLIT = [60, 30, 10]
-const PLACE = ['1st', '2nd', '3rd']
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 
 // A team's picks with what decides their score: liquidity kept since the draft closed, and how many teams share the pick.
 function Picks({ tokens, captain, owned }: { tokens: TokenScore[]; captain: number; owned: Board['owned'] }) {
@@ -56,9 +56,9 @@ function IndexRow({ index, owned }: { index: NonNullable<Board['index']>; owned:
   )
 }
 
-function BoardRow({ r, rank, me, prize, owned, vsIndex }: { r: Row; rank: number; me: boolean; prize: string | null; owned: Board['owned']; vsIndex: number | null }) {
+function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places }: { r: Row; rank: number; me: boolean; prize: string | null; owned: Board['owned']; vsIndex: number | null; drafting: boolean; places: number }) {
   const [open, setOpen] = useState(me)
-  const paid = rank <= SPLIT.length
+  const paid = rank <= places && !drafting
   return (
     <Pressable
       onPress={() => setOpen(!open)}
@@ -69,12 +69,12 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex }: { r: Row; rank: number
       <View style={{ width: 5, backgroundColor: paid ? C.silk : 'transparent' }} />
       <View style={{ flex: 1, paddingVertical: 12, paddingLeft: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <T f="black" style={{ width: 48, fontSize: 34, lineHeight: 38, color: paid ? C.silk : C.dim }}>{rank}</T>
+          <T f="black" style={{ width: 48, fontSize: 34, lineHeight: 38, color: paid && !drafting ? C.silk : C.dim }}>{drafting ? '·' : rank}</T>
           <View style={{ flex: 1 }}>
             <T f="display" style={{ fontSize: 22 }}>{me ? 'You' : short(r.player)}</T>
-            {prize ? <T f="semi" style={{ fontSize: 14, color: C.silk }}>{PLACE[rank - 1]} pays {prize} SKR</T> : null}
+            {prize ? <T f="semi" style={{ fontSize: 14, color: C.silk }}>{ordinal(rank)} pays {prize} SKR</T> : null}
           </View>
-          <T f="black" style={{ fontSize: 30, color: r.score >= 0 ? C.chalk : C.loss }}>{r.score.toFixed(1)}</T>
+          {drafting ? null : <T f="black" style={{ fontSize: 30, color: r.score >= 0 ? C.chalk : C.loss }}>{r.score.toFixed(1)}</T>}
         </View>
         {r.invalid ? <T style={{ fontSize: 15, color: C.loss, marginTop: 4 }}>Team not counted: {r.invalid}</T> : null}
         {vsIndex != null ? (
@@ -96,15 +96,17 @@ const Stat = ({ v, k, hot }: { v: string; k: string; hot?: boolean }) => (
 )
 
 export default function LeagueScreen() {
-  const id = Number(useLocalSearchParams<{ id: string }>().id)
+  const params = useLocalSearchParams<{ id: string; invite?: string; k?: string }>()
+  const id = Number(params.id)
+  const k = params.k
   const insets = useSafeAreaInsets()
   const { account } = useMobileWallet()
   const send = useSponsoredTx()
-  const [showQr, setShowQr] = useState(false)
-  const league = useQuery({ queryKey: ['league', id], queryFn: () => api.league(id), refetchInterval: 60_000 })
-  const board = useQuery({ queryKey: ['board', id], queryFn: () => api.board(id), refetchInterval: 60_000 })
+  const [showQr, setShowQr] = useState(params.invite === '1') // a freshly created league opens on its QR
+  const league = useQuery({ queryKey: ['league', id], queryFn: () => api.league(id, k), refetchInterval: 60_000 })
+  const board = useQuery({ queryKey: ['board', id], queryFn: () => api.board(id, k), refetchInterval: 60_000 })
   const status = league.data?.status
-  const results = useQuery({ queryKey: ['results', id], queryFn: () => api.results(id), enabled: status === 'settled' })
+  const results = useQuery({ queryKey: ['results', id], queryFn: () => api.results(id, k), enabled: status === 'settled' })
 
   const rows = board.data?.rows ?? []
   const owned = board.data?.owned ?? {}
@@ -114,18 +116,23 @@ export default function LeagueScreen() {
 
   const claim = useMutation({
     mutationFn: async () => {
-      const { tx } = await api.claimTx(id, { entry: rows[mine].entry, player: account!.address })
+      const { tx } = await api.claimTx(id, { entry: rows[mine].entry, player: account!.address }, k)
       return send(tx)
     },
   })
 
   const l = league.data
   const reload = () => Promise.all([league.refetch(), board.refetch()])
-  const draft = useDraft(l, reload)
+  const draft = useDraft(l, reload, k)
+  const link = `ekor://league/${id}${k ? `?k=${k}` : ''}`
+  useEffect(() => {
+    if (l?.private && k) void rememberLeague({ id, k })
+  }, [l?.private, id, k])
   const drafting = !!l && status === 'open' && mine < 0
-  const prize = (i: number) => (l && i < SPLIT.length && status !== 'open' ? skr(String((BigInt(l.pot) * BigInt(SPLIT[i])) / 100n)) : null)
+  const split = l ? splitFor(l.format, rows.filter((r) => !r.invalid).length) : []
+  const prize = (i: number) => (l && l.pot !== '0' && i < split.length && status !== 'open' ? skr(String((BigInt(l.pot) * BigInt(split[i])) / 100n)) : null)
   const clock = !l ? '' : status === 'open' ? countdown(l.lockTs) : status === 'live' ? countdown(l.endTs) : status === 'ended' ? 'Settling' : 'Final'
-  const clockLabel = status === 'open' ? 'until the draft closes' : status === 'live' ? 'until the week ends' : 'results'
+  const clockLabel = status === 'open' ? 'until draft closes' : status === 'live' ? 'until week ends' : 'results'
   return (
     <View style={{ flex: 1, backgroundColor: C.turf }}>
     <ScrollView
@@ -142,7 +149,7 @@ export default function LeagueScreen() {
             <Pressable onPress={() => setShowQr(!showQr)} hitSlop={10} accessibilityRole="button">
               <T f="bold" style={{ fontSize: 17, color: C.silk }}>{showQr ? 'Hide QR' : 'Invite via QR'}</T>
             </Pressable>
-            <Pressable onPress={() => Share.share({ message: `Join my Ekor league "${l.name}": ekor://league/${l.id}` })} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={() => Share.share({ message: mine >= 0 ? `My five long shots in ${l.name} on Ekor: ${API}/s/${l.id}/${rows[mine].entry}${k ? `?k=${k}` : ''}` : `Join my Ekor league "${l.name}": ${link}` })} hitSlop={10} accessibilityRole="button">
               <T f="bold" style={{ fontSize: 17, color: C.silk }}>Share</T>
             </Pressable>
           </View>
@@ -157,13 +164,13 @@ export default function LeagueScreen() {
         <>
           <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>{l.name}</T>
           <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, marginTop: 10, marginBottom: 18, gap: 10 }}>
-            <Stat v={`${skr(l.pot)} SKR`} k="devnet pot, paid 60/30/10" hot />
+            {l.pot === '0' ? <Stat v="No pot" k={`bragging rights, ${FORMAT[l.format ?? 'top3'].label.toLowerCase()}`} hot /> : <Stat v={`${skr(l.pot)} SKR`} k={`devnet pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot />}
             <Stat v={clock} k={clockLabel} />
             <Stat v={String(rows.length)} k={rows.length === 1 ? 'player' : 'players'} />
           </View>
           {showQr ? (
             <View style={{ alignItems: 'center', backgroundColor: C.chalk, borderRadius: 10, padding: 20, marginBottom: 18, alignSelf: 'center' }}>
-              <QRCode value={`ekor://league/${l.id}`} size={200} color={C.deep} backgroundColor={C.chalk} />
+              <QRCode value={link} size={200} color={C.deep} backgroundColor={C.chalk} />
               <T f="semi" style={{ fontSize: 15, color: C.deep, marginTop: 10 }}>Scan with Ekor to join {l.name}</T>
             </View>
           ) : null}
@@ -203,8 +210,8 @@ export default function LeagueScreen() {
                 {rows.map((r, i) => (
                   <View key={r.entry}>
                     {index && r.score < index.score && (i === 0 || rows[i - 1].score >= index.score) ? <IndexRow index={index} owned={owned} /> : null}
-                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} owned={owned} vsIndex={i === mine && index ? r.score - index.score : null} />
-                    {i === SPLIT.length - 1 && rows.length > SPLIT.length ? (
+                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} owned={owned} vsIndex={i === mine && index ? r.score - index.score : null} drafting={status === 'open'} places={split.length} />
+                    {i === split.length - 1 && rows.length > split.length ? (
                       <T f="semi" style={{ fontSize: 14, color: C.silk, paddingVertical: 6, paddingLeft: 17 }}>Prizes stop here</T>
                     ) : null}
                   </View>

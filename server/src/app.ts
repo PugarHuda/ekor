@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, type Address } from '@solana/kit'
@@ -13,7 +13,7 @@ export const app = new Hono()
 app.use('*', cors())
 app.onError((e, c) => {
   console.error(e)
-  return c.json({ error: e.message }, 500)
+  return c.json({ error: e.message }, e.message === 'league not found' ? 404 : 500)
 })
 
 const status = async (l: LeagueRow, now = Date.now()) => (now < l.lock_ts ? 'open' : now < l.end_ts ? 'live' : (await q.result(l.id)) ? 'settled' : 'ended')
@@ -21,11 +21,13 @@ const view = async (l: LeagueRow) => ({
   id: l.id, name: l.name, address: l.address, entryFee: l.entry_fee, lockTs: l.lock_ts, endTs: l.end_ts, requireSgt: !!l.require_sgt,
   status: await status(l), entries: (await q.entries(l.id)).length, format: l.format ?? 'top3', private: !!l.private,
 })
-const mustLeague = async (id: string) => {
+// A private league answers only to its invite key (carried by its QR code and share link), so ids can't be guessed.
+const mustLeague = async (id: string, key?: string | null, admin = false) => {
   const l = await q.league(Number(id))
-  if (!l) throw new Error('league not found')
+  if (!l || (l.private && !admin && key !== l.invite)) throw new Error('league not found')
   return l
 }
+const leagueOf = (c: any) => mustLeague(c.req.param('id'), c.req.query('k'))
 
 app.get('/health', (c) => c.json({ ok: true, plan, oracle: chain.oracle.address }))
 app.get('/rules', (c) => c.json(RULES))
@@ -34,6 +36,9 @@ app.get('/leagues', async (c) => c.json(await Promise.all((await q.leagues()).fi
 
 // Anyone with a wallet can open a private league for friends. The oracle pays the rent, so creation is
 // rate-limited per creator and overall; the devnet pot is minted from the stand-in SKR mint.
+// ponytail: per-instance queue and IP counts; a creator signature and a DB-level limit if this ever leaves devnet.
+let creating: Promise<unknown> = Promise.resolve()
+const createdBy = new Map<string, number[]>()
 const FORMATS: Record<Format, { maxEntries: number }> = { top3: { maxEntries: 50 }, winner: { maxEntries: 50 }, fifty: { maxEntries: 50 }, duel: { maxEntries: 2 } }
 app.post('/leagues', async (c) => {
   const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number }>().catch(() => ({}) as any)
@@ -52,9 +57,19 @@ app.post('/leagues', async (c) => {
   const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
   if (recent.some((l) => l.creator === creator)) return c.json({ error: 'one new league per wallet per day' }, 429)
   if (recent.length >= 40) return c.json({ error: 'Ekor has opened enough leagues today. Try again tomorrow.' }, 429)
+  // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
+  const createPrivate = async () => {
+    const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
+    if (recent.some((l) => l.creator === creator) || recent.length >= 40) throw new Error('league limit reached for today')
+    // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
+    return openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT, maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
+  }
   try {
-    const l = await openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT ?? '100000000', maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
-    return c.json(await view(l))
+    const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() ?? 'local'
+    if ((createdBy.get(ip) ?? []).filter((t) => t > Date.now() - 86_400_000).length >= 3) return c.json({ error: 'three new leagues per day from one network' }, 429)
+    const l = await (creating = creating.catch(() => null).then(createPrivate)) as LeagueRow
+    createdBy.set(ip, [...(createdBy.get(ip) ?? []), Date.now()])
+    return c.json({ ...(await view(l)), invite: l.invite })
   } catch (e: any) {
     return c.json({ error: e.message }, 503)
   }
@@ -66,6 +81,7 @@ app.get('/players/:addr', async (c) => {
   const leagues = await q.leagues() // newest first
   const played = []
   for (const l of leagues) {
+    if (l.private) continue // private leagues stay private; the app remembers its own
     const entries = await q.entries(l.id)
     if (!entries.some((e) => e.player === player)) continue
     const b = await board(l)
@@ -79,26 +95,26 @@ app.get('/players/:addr', async (c) => {
   return c.json({ player, played, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak } })
 })
 app.get('/leagues/:id', async (c) => {
-  const l = (await mustLeague(c.req.param('id')))
+  const l = (await leagueOf(c))
   const pot = l.address ? (await chain.pot(address(l.address)).catch(() => 0n)).toString() : '0'
   return c.json({ ...(await view(l)), pot, universe: JSON.parse(l.universe) as Card[] })
 })
 app.get('/leagues/:id/board', async (c) => {
-  const l = await mustLeague(c.req.param('id'))
+  const l = await leagueOf(c)
   const b = await board(l)
   return c.json({ status: await status(l), rows: b.rows, owned: b.owned, index: b.index })
 })
 // Every 15-minute snapshot behind a league's scores, so anyone can re-run the scoring (score.ts) and check the root.
 app.get('/leagues/:id/snapshots', async (c) => {
-  const l = await mustLeague(c.req.param('id'))
+  const l = await leagueOf(c)
   const universe: Card[] = JSON.parse(l.universe)
   const to = Math.min(Date.now(), l.end_ts)
   const snapshots = Date.now() < l.lock_ts ? [] : await q.snapsOf(universe.map((u) => u.token), l.lock_ts, to)
   return c.json({ league: l.id, lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW, snapshots })
 })
 // Share card for one entry: /card/<league>/<entry>.png is the picture, /s/<league>/<entry> the page that unfurls on X.
-async function cardData(id: string, entry: string): Promise<CardData | null> {
-  const l = await mustLeague(id)
+async function cardData(id: string, entry: string, key?: string): Promise<CardData | null> {
+  const l = await mustLeague(id, key)
   const b = await board(l)
   const i = b.rows.findIndex((r) => r.entry === entry)
   if (i < 0) return null
@@ -114,16 +130,18 @@ async function cardData(id: string, entry: string): Promise<CardData | null> {
   }
 }
 app.get('/card/:id/:file', async (c) => {
-  const d = await cardData(c.req.param('id'), c.req.param('file').replace(/\.png$/, ''))
+  const d = await cardData(c.req.param('id'), c.req.param('file').replace(/\.png$/, ''), c.req.query('k'))
   if (!d) return c.json({ error: 'entry not found' }, 404)
   return c.body(new Uint8Array(cardPng(d)), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=600' })
 })
 app.get('/s/:id/:entry', async (c) => {
   const { id, entry } = c.req.param()
-  const d = await cardData(id, entry)
+  const k = c.req.query('k')
+  const d = await cardData(id, entry, k)
   if (!d) return c.text('Entry not found', 404)
   const base = new URL(c.req.url).origin
-  const img = `${base}/card/${id}/${entry}.png`
+  const q_ = k ? `?k=${encodeURIComponent(k)}` : ''
+  const img = `${base}/card/${id}/${entry}.png${q_}`
   const title = d.headline === 'Locked in' ? `My five long shots for ${d.league} on Ekor` : `${d.headline} in ${d.league} on Ekor`
   const esc = (s: string) => s.replace(/[<>&"]/g, (ch) => `&#${ch.charCodeAt(0)};`)
   return c.html(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -132,19 +150,19 @@ app.get('/s/:id/:entry', async (c) => {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
 <style>body{margin:0;background:#0F3D2E;color:#F1EEDF;font:18px system-ui;display:grid;place-items:center;min-height:100vh}main{max-width:640px;padding:24px}img{width:100%;border-radius:8px}a{color:#FFCC33;font-weight:700}</style></head>
 <body><main><img src="${img}" alt="${esc(title)}"><p>${esc(d.sub)}</p>
-<p><a href="ekor://league/${id}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
+<p><a href="ekor://league/${id}${q_}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
 })
 
 // Rug Radar for one league, or for the newest league when id is "latest".
 app.get('/radar/:id', async (c) => {
   const id = c.req.param('id')
   const weekly = (await q.leagues()).filter((x) => !x.private)
-  const l = id === 'latest' ? weekly.find((x) => x.lock_ts <= Date.now()) ?? weekly[0] : await mustLeague(id)
+  const l = id === 'latest' ? weekly.find((x) => x.lock_ts <= Date.now()) ?? weekly[0] : await mustLeague(id, c.req.query('k'))
   if (!l) return c.json({ error: 'no league yet' }, 404)
   return c.json(await radar(l))
 })
 app.get('/leagues/:id/results', async (c) => {
-  const r = await q.result((await mustLeague(c.req.param('id'))).id)
+  const r = await q.result((await leagueOf(c)).id)
   return r ? c.body(r.body, 200, { 'content-type': 'application/json' }) : c.json({ error: 'not settled' }, 404)
 })
 
@@ -199,7 +217,7 @@ app.get('/sgt/:owner', async (c) => {
 
 // Gasless transactions: the server builds and co-signs, the wallet adds the player's signature.
 app.post('/leagues/:id/enter-tx', async (c) => {
-  const l = (await mustLeague(c.req.param('id')))
+  const l = (await leagueOf(c))
   const { player, picks, captain } = await c.req.json<{ player: string; picks: string[]; captain: number }>()
   if ((await status(l)) !== 'open') return c.json({ error: 'league is locked' }, 400)
   const invalid = checkLineup(picks, captain, JSON.parse(l.universe))
@@ -210,7 +228,7 @@ app.post('/leagues/:id/enter-tx', async (c) => {
   return c.json({ tx })
 })
 app.post('/leagues/:id/claim-tx', async (c) => {
-  const l = (await mustLeague(c.req.param('id')))
+  const l = (await leagueOf(c))
   const { entry, player } = await c.req.json<{ entry: string; player: string }>()
   const r = await q.result(l.id)
   if (!r) return c.json({ error: 'not settled yet' }, 400)
@@ -225,7 +243,7 @@ app.post('/leagues/:id/claim-tx', async (c) => {
 
 // Called by the app right after a successful enter, so the board updates before the next sync.
 app.post('/leagues/:id/sync', async (c) => {
-  await syncEntries((await mustLeague(c.req.param('id'))))
+  await syncEntries((await leagueOf(c)))
   return c.json({ ok: true })
 })
 
@@ -258,7 +276,7 @@ export async function openLeague(b: NewLeague) {
     id: BigInt(id), mint, entryFee: BigInt(b.entryFee ?? '0'), lockTs, endTs, disputeSecs: Number(process.env.DISPUTE_SECS ?? 600),
     maxEntries: b.maxEntries ?? 200, requireSgt: !!b.requireSgt,
   })
-  await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now, format: b.format ?? 'top3', private: b.private ? 1 : 0, creator: b.creator ?? null })
+  await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now, format: b.format ?? 'top3', private: b.private ? 1 : 0, creator: b.creator ?? null, invite: b.private ? randomBytes(9).toString('base64url') : null })
   if (b.sponsorPot) await chain.fundLeague(league, BigInt(b.sponsorPot))
   await snapshot()
   return (await q.league(id))!
@@ -319,7 +337,7 @@ async function settleDue() {
 
 // Settles a league whose windows have gaps, after an admin has looked at them. The gaps are published with the results.
 app.post('/admin/leagues/:id/settle', async (c) => {
-  const l = await mustLeague(c.req.param('id'))
+  const l = await mustLeague(c.req.param('id'), null, true)
   if (Date.now() < l.end_ts || (await q.result(l.id)) || !l.address) return c.json({ error: 'league is not due for settlement' }, 409)
   const { allowGaps } = await c.req.json<{ allowGaps?: boolean }>().catch(() => ({ allowGaps: false }))
   await settleOne(l, !!allowGaps)

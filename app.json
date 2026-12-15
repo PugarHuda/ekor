@@ -16,12 +16,26 @@
       "package": "fun.ekor.app",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.NFC"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFCC33"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "android.nfc.action.NDEF_DISCOVERED",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "ekor"
+            }
+          ]
+        }
+      ]
     },
     "plugins": [
       [

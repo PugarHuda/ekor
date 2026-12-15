@@ -5,17 +5,40 @@ export const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8787'
 export type Tier = 'mapan' | 'menengah' | 'fresh'
 export type Card = {
   token: string; pool: string; symbol: string; name: string; image: string | null
-  price: number; liq: number; vol24: number; fdv: number; ageDays: number; change24: number; tier: Tier; cost: number
+  price: number; liq: number; vol24: number; fdv: number; ageDays: number; change24: number; tier: Tier; cost: number; form?: number[]
 }
 export type League = {
   id: number; name: string; address: string; entryFee: string; lockTs: number; endTs: number; requireSgt: boolean
-  status: 'open' | 'live' | 'ended' | 'settled'; entries: number
+  status: 'open' | 'live' | 'ended' | 'settled'; entries: number; format: Format; private: boolean
 }
+export type Format = 'top3' | 'winner' | 'fifty' | 'duel'
+// Same rule as the server (score.ts): % of the pot per place.
+export function splitFor(format: Format, entries: number): number[] {
+  if (format === 'winner' || format === 'duel') return [100]
+  if (format === 'fifty') {
+    const k = Math.max(1, Math.floor(entries / 2))
+    return Array(k).fill(Math.floor(100 / k))
+  }
+  return [60, 30, 10]
+}
+export const FORMAT: Record<Format, { label: string; pays: string }> = {
+  top3: { label: 'Top three', pays: 'paid 60/30/10' },
+  winner: { label: 'Winner takes all', pays: 'winner takes all' },
+  fifty: { label: '50/50', pays: 'top half split it' },
+  duel: { label: 'Head-to-head', pays: 'one on one, winner takes all' },
+}
+export type Played = League & { rank: number; of: number; score: number; vsIndex: number | null }
+export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number } }
 export type LeagueDetail = League & { pot: string; universe: Card[] }
 export type TokenScore = { token: string; symbol: string; total: number; ret: number; kept: number }
 export type Row = { entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[] }
 // index: the Ekor Index benchmark team (never ranked); owned: % of teams that picked each token. Both appear once the draft closes.
 export type Board = { status: League['status']; rows: Row[]; owned: Record<string, number>; index: { picks: string[]; captain: number; score: number; tokens: TokenScore[] } | null }
+export type Radar = {
+  league: number; name: string; since: number; phase: string
+  tokens: { token: string; symbol: string; image: string | null; tier: Tier; cost: number; kept: number; change: number; liq: number }[]
+  tiers: { tier: Tier; tokens: number; drained: number; rugged: number }[]
+}
 export type TokenInfo = {
   token: string; symbol: string | null; name: string | null; image: string | null; price: number | null; liq: number | null
   gtScore: number | null; mintAuthority: string | null; freezeAuthority: string | null; holders: number | null; top10Pct: number | null; description: string
@@ -30,19 +53,26 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+// Private leagues answer only with their invite key.
+const key = (k?: string) => (k ? `?k=${encodeURIComponent(k)}` : '')
+
 export const api = {
   rules: () => req<{ picks: number; cap: number; minFresh: number; maxMapan: number }>('/rules'),
   leagues: () => req<League[]>('/leagues'),
-  league: (id: number) => req<LeagueDetail>(`/leagues/${id}`),
-  board: (id: number) => req<Board>(`/leagues/${id}/board`),
-  results: (id: number) => req<Results>(`/leagues/${id}/results`),
+  league: (id: number, k?: string) => req<LeagueDetail>(`/leagues/${id}${key(k)}`),
+  board: (id: number, k?: string) => req<Board>(`/leagues/${id}/board${key(k)}`),
+  results: (id: number, k?: string) => req<Results>(`/leagues/${id}/results${key(k)}`),
   token: (addr: string) => req<TokenInfo>(`/token/${addr}`),
+  radar: (id: number | 'latest' = 'latest') => req<Radar>(`/radar/${id}`),
+  player: (addr: string) => req<Profile>(`/players/${addr}`),
+  createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number }) =>
+    req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),
   sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
-  enterTx: (id: number, body: { player: string; picks: string[]; captain: number }) =>
-    req<{ tx: string }>(`/leagues/${id}/enter-tx`, { method: 'POST', body: JSON.stringify(body) }),
-  claimTx: (id: number, body: { entry: string; player: string }) =>
-    req<{ tx: string; amount: string }>(`/leagues/${id}/claim-tx`, { method: 'POST', body: JSON.stringify(body) }),
-  sync: (id: number) => req(`/leagues/${id}/sync`, { method: 'POST' }),
+  enterTx: (id: number, body: { player: string; picks: string[]; captain: number }, k?: string) =>
+    req<{ tx: string }>(`/leagues/${id}/enter-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
+  claimTx: (id: number, body: { entry: string; player: string }, k?: string) =>
+    req<{ tx: string; amount: string }>(`/leagues/${id}/claim-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
+  sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 
 export const usd = (n: number) =>

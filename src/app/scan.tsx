@@ -8,8 +8,8 @@ import { Btn } from '../components/ui'
 // solana: payment link with an spl-token. A token opens its safety card.
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 export function route(data: string): `/league/${string}` | `/token/${string}` | null {
-  const league = /^ekor:\/\/league\/(\d+)$/.exec(data)?.[1]
-  if (league) return `/league/${league}`
+  const league = /^ekor:\/\/league\/(\d+)(\?k=[\w-]+)?$/.exec(data)
+  if (league) return `/league/${league[1]}${league[2] ?? ''}`
   const s = data.trim()
   if (BASE58.test(s)) return `/token/${s}`
   if (s.startsWith('solana:')) {

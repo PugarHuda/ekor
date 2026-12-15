@@ -3,7 +3,8 @@ import { router } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { api, countdown, short, skr, type League } from '../lib/api'
+import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
+import { getMine } from '../lib/store'
 import { Btn, C, Err, T } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
@@ -37,10 +38,10 @@ function Ticket({ l }: { l: League }) {
   )
 }
 
-function Row({ l }: { l: League }) {
+function Row({ l, k }: { l: League; k?: string }) {
   return (
     <Pressable
-      onPress={() => router.push(`/league/${l.id}`)}
+      onPress={() => router.push(`/league/${l.id}${k ? `?k=${k}` : ''}`)}
       accessibilityRole="button"
       style={({ pressed }) => ({ paddingVertical: 14, borderTopWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}
     >
@@ -48,7 +49,7 @@ function Row({ l }: { l: League }) {
         <T f="display" style={{ fontSize: 24 }}>{l.name}</T>
         <T f="semi" style={{ fontSize: 15, color: C.dim }}>{players(l.entries)}</T>
       </View>
-      <T style={{ fontSize: 15, color: C.dim, marginTop: 2 }}>{timing(l)}</T>
+      <T style={{ fontSize: 15, color: C.dim, marginTop: 2 }}>{timing(l)}{l.private ? `, ${FORMAT[l.format].label.toLowerCase()} with friends` : ''}</T>
     </Pressable>
   )
 }
@@ -59,6 +60,13 @@ export default function Home() {
   const leagues = useQuery({ queryKey: ['leagues'], queryFn: api.leagues, refetchInterval: 30_000 })
   const sgt = useQuery({ queryKey: ['sgt', account?.address], queryFn: () => api.sgt(account!.address), enabled: !!account })
   const wallet = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn() })
+  const record = useQuery({ queryKey: ['player', account?.address], queryFn: () => api.player(account!.address), enabled: !!account })
+  // Private leagues this phone created or was invited to: fetched with their keys, newest first.
+  const mine = useQuery({
+    queryKey: ['mine'],
+    queryFn: async () => (await Promise.all((await getMine()).map(async (m) => ({ l: await api.league(m.id, m.k).catch(() => null), k: m.k })))).filter((x) => x.l),
+  })
+  const st = record.data?.stats
   const list = leagues.data ?? []
   const open = list.filter((l) => l.status === 'open')
   const rest = list.filter((l) => l.status !== 'open')
@@ -96,11 +104,44 @@ export default function Home() {
 
       {open.map((l) => <Ticket key={l.id} l={l} />)}
       {rest.map((l) => <Row key={l.id} l={l} />)}
+
+      {st && st.leagues > 0 ? (
+        <View style={{ marginTop: 18 }}>
+          <T f="display" style={{ fontSize: 26, marginBottom: 6 }}>Your record</T>
+          <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, padding: 12, gap: 10 }}>
+            {[
+              [String(st.leagues), st.leagues === 1 ? 'league played' : 'leagues played'],
+              [st.best ? `#${st.best}` : 'None yet', 'best finish'],
+              [String(st.podiums), 'top-three finishes'],
+              [`${st.streak}`, st.streak === 1 ? 'week in a row' : 'weeks in a row'],
+            ].map(([v, k]) => (
+              <View key={k} style={{ flex: 1 }}>
+                <T f="black" style={{ fontSize: 24, color: C.silk }} numberOfLines={1}>{v}</T>
+                <T style={{ fontSize: 13, color: C.dim }}>{k}</T>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20 }}>
+        <T f="display" style={{ fontSize: 26 }}>Leagues with friends</T>
+        <Pressable onPress={() => router.push('/create')} hitSlop={10} accessibilityRole="button">
+          <T f="bold" style={{ fontSize: 17, color: C.silk }}>Create one</T>
+        </Pressable>
+      </View>
+      {mine.data?.length ? mine.data.map(({ l, k }) => <Row key={l!.id} l={l!} k={k} />) : (
+        <T style={{ fontSize: 15, color: C.dim, marginTop: 4 }}>Start a private league, or a head-to-head duel, and invite friends with a QR code.</T>
+      )}
       {leagues.isLoading ? <T style={{ color: C.dim, fontSize: 16 }}>Loading leagues…</T> : null}
       {leagues.data?.length === 0 ? <T style={{ color: C.dim, fontSize: 16 }}>The next league opens soon. Pull down to refresh.</T> : null}
       <Err e={leagues.error} />
 
-      <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 10, alignSelf: 'flex-start' }}>
+      <Pressable onPress={() => router.push('/radar')} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 6, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}>
+        <T f="display" style={{ fontSize: 24 }}>Rug Radar</T>
+        <T style={{ fontSize: 15, color: C.dim }}>Which long-tail tokens are losing their liquidity right now</T>
+      </Pressable>
+      <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>Scan an invite or check any token</T>
       </Pressable>
     </ScrollView>

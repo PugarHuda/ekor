@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Image, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import Svg, { Polyline } from 'react-native-svg'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
-import { Attribution, Btn, C, Err, Pct, T, TIER, TierTag } from './ui'
+import { Attribution, Btn, C, Err, Form, Pct, T, TIER, TierTag, TokenLogo } from './ui'
 
 const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
 const FILTER = { all: 'All', fresh: 'Fresh', menengah: 'Mid', mapan: 'Established' } as const
@@ -78,13 +78,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
       <View style={{ flex: 1, paddingVertical: 14, paddingLeft: 12, paddingRight: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ width: 42, height: 42, borderRadius: 21, marginRight: 12, borderWidth: 2.5, borderColor: picked ? C.silk : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-            {c.image ? (
-              <Image source={{ uri: c.image }} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.rail }} />
-            ) : (
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.rail, alignItems: 'center', justifyContent: 'center' }}>
-                <T f="display" style={{ fontSize: 18, color: TIER[c.tier].color }}>{c.symbol.slice(0, 1)}</T>
-              </View>
-            )}
+            <TokenLogo uri={c.image} symbol={c.symbol} color={TIER[c.tier].color} />
           </View>
           <View style={{ flex: 1 }}>
             <T f="display" style={{ fontSize: 24, lineHeight: 27 }} numberOfLines={1}>{c.symbol}</T>
@@ -102,6 +96,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
           <T style={{ fontSize: 15, color: C.dim }}>Liquidity {usd(c.liq)}</T>
           <T style={{ fontSize: 15, color: C.dim }}>Volume {usd(c.vol24)}</T>
         </View>
+        {c.form?.length ? <View style={{ marginTop: 6, marginLeft: 54 }}><Form days={c.form} /></View> : null}
         <Pressable onPress={() => setOpen(!open)} hitSlop={10} style={{ marginTop: 6, marginLeft: 54, alignSelf: 'flex-start' }} accessibilityRole="button">
           <T f="bold" style={{ fontSize: 15, color: C.silk }}>{open ? 'Hide details' : 'Check token safety'}</T>
         </Pressable>
@@ -111,7 +106,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
   )
 }
 
-export function useDraft(league: LeagueDetail | undefined, onEntered: () => void) {
+export function useDraft(league: LeagueDetail | undefined, onEntered: () => void, k?: string) {
   const { account, connect } = useMobileWallet()
   const send = useSponsoredTx()
   const [picks, setPicks] = useState<string[]>([])
@@ -132,10 +127,10 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
   const enter = useMutation({
     mutationFn: async () => {
       const acc = account ?? (await connect())
-      const { tx } = await api.enterTx(league!.id, { player: acc.address, picks, captain })
+      const { tx } = await api.enterTx(league!.id, { player: acc.address, picks, captain }, k)
       await send(tx)
-      await api.sync(league!.id)
-      await setFollowed({ leagueId: league!.id, player: acc.address })
+      await api.sync(league!.id, k)
+      await setFollowed({ leagueId: league!.id, player: acc.address, k })
       await startBackground().catch(() => {})
       await refresh().catch(() => {})
     },

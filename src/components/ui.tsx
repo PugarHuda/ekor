@@ -1,4 +1,5 @@
-import { ActivityIndicator, Linking, Pressable, Text, View, type TextProps } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Image, Linking, Pressable, Text, View, type TextProps } from 'react-native'
 import type { Tier } from '../lib/api'
 
 // Racecard palette: turf, chalk and one silk yellow. Long-tail tokens are the long shots.
@@ -8,7 +9,7 @@ export const C = {
   rail: '#1D5442',
   chalk: '#F1EEDF',
   dim: '#A3C4B4',
-  mute: '#6F9A86',
+  mute: '#7FAA95', // 4.6:1 on turf
   silk: '#FFCC33',
   loss: '#FF7A66',
 }
@@ -25,7 +26,8 @@ const FONT = {
 export type Face = keyof typeof FONT
 
 export function T({ f = 'body', style, ...p }: TextProps & { f?: Face }) {
-  return <Text {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]} />
+  // Large system font sizes still apply, capped so condensed layouts don't break.
+  return <Text maxFontSizeMultiplier={1.3} {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]} />
 }
 
 export function Btn({ label, onPress, busy, disabled, kind = 'primary' }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; kind?: 'primary' | 'ghost' }) {
@@ -70,6 +72,31 @@ export const TierTag = ({ tier }: { tier: Tier }) => (
     {TIER[tier].label} {TIER[tier].mult}
   </T>
 )
+
+// A token's logo, or its first letter in the tier colour when there is no image or it fails to load.
+export function TokenLogo({ uri, symbol, color, size = 34 }: { uri: string | null; symbol: string; color: string; size?: number }) {
+  const [failed, setFailed] = useState(false)
+  const round = { width: size, height: size, borderRadius: size / 2, backgroundColor: C.rail }
+  return uri && !failed ? (
+    <Image source={{ uri }} style={round} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />
+  ) : (
+    <View style={[round, { alignItems: 'center', justifyContent: 'center' }]}>
+      <T f="display" style={{ fontSize: size * 0.53, color }}>{symbol.slice(0, 1).toUpperCase()}</T>
+    </View>
+  )
+}
+
+// Racecard form figures: one square per day, silk for up, red for down.
+export function Form({ days }: { days?: number[] }) {
+  if (!days?.length) return null
+  const up = days.filter((d) => d > 0).length
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }} accessible accessibilityLabel={`Form: up ${up} of the last ${days.length} days`}>
+      <T style={{ fontSize: 14, color: C.dim, marginRight: 4 }}>Form</T>
+      {days.map((d, i) => <View key={i} style={{ width: 9, height: 15, borderRadius: 2, backgroundColor: d > 0 ? C.silk : d < 0 ? C.loss : C.rail }} />)}
+    </View>
+  )
+}
 
 export const Pct = ({ v, size = 15 }: { v: number; size?: number }) => (
   <T f="bold" style={{ fontSize: size, color: v >= 0 ? C.chalk : C.loss }}>

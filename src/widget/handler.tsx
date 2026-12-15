@@ -10,7 +10,7 @@ export type Snapshot = {
 export async function loadSnapshot(): Promise<Snapshot> {
   const f = await getFollowed()
   if (!f) return null
-  const [l, b] = await Promise.all([api.league(f.leagueId), api.board(f.leagueId)])
+  const [l, b] = await Promise.all([api.league(f.leagueId, f.k), api.board(f.leagueId, f.k)])
   const i = b.rows.findIndex((r) => r.player === f.player)
   const mine = b.rows[i]?.tokens ?? []
   return { league: l.name, status: b.status, rank: i + 1, of: b.rows.length, score: b.rows[i]?.score ?? 0, leader: b.rows[0]?.score ?? 0, index: b.index?.score ?? null, picks: mine.map((t) => ({ token: t.token, symbol: t.symbol, kept: t.kept, total: t.total })) }
@@ -32,15 +32,18 @@ export function EkorWidget({ s }: { s: Snapshot }) {
         <FlexWidget style={{ width: 'match_parent' }}>
           <TextWidget text={`#${s.rank} of ${s.of}`} style={{ fontSize: 30, color: '#F1EEDF', fontWeight: '800' }} />
           <TextWidget
-            text={`${s.score.toFixed(1)} pts · leader ${s.leader.toFixed(1)} · ${s.league}`}
+            text={`${s.score.toFixed(1)} pts, leader ${s.leader.toFixed(1)}${s.index != null ? `, ${s.score >= s.index ? '+' : ''}${(s.score - s.index).toFixed(1)} vs Index` : ''}`}
             style={{ fontSize: 13, color: '#A3C4B4' }}
             maxLines={1}
           />
+          {s.status === 'live' && s.picks.some((p) => p.kept < 50) ? (
+            <TextWidget text={`${s.picks.filter((p) => p.kept < 50).length} of your picks draining`} style={{ fontSize: 13, color: '#FF7A66' }} maxLines={1} />
+          ) : null}
         </FlexWidget>
       ) : (
         <TextWidget text="Not in a league yet. Tap to draft 5 tokens." style={{ fontSize: 15, color: '#F1EEDF' }} />
       )}
-      <TextWidget text="Powered by CoinGecko API" style={{ fontSize: 10, color: '#6F9A86' }} />
+      <TextWidget text="Powered by CoinGecko API" style={{ fontSize: 10, color: '#7FAA95' }} />
     </FlexWidget>
   )
 }

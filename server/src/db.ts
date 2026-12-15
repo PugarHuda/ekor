@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS results (
 // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error just means done.
 const migrated = ready.then(() =>
   Promise.all(
-    ["ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'", 'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE leagues ADD COLUMN creator TEXT'].map((sql) =>
+    ["ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'", 'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE leagues ADD COLUMN creator TEXT', 'ALTER TABLE leagues ADD COLUMN invite TEXT'].map((sql) =>
       client.execute(sql).catch(() => null),
     ),
   ),
@@ -40,7 +40,7 @@ const run = async (sql: string, args: (string | number | null)[]) => {
 }
 
 export type Format = 'top3' | 'winner' | 'fifty' | 'duel'
-export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number; format?: Format; private?: number; creator?: string | null }
+export type LeagueRow = { id: number; name: string; address: string | null; entry_fee: string; lock_ts: number; end_ts: number; require_sgt: number; universe: string; created_at: number; format?: Format; private?: number; creator?: string | null; invite?: string | null }
 export type EntryRow = { league_id: number; entry: string; player: string; picks: string; captain: number }
 export type ResultRow = { root: string; body: string; hash: string; tx: string | null }
 export type Snap = { token: string; ts: number; price: number; liq: number }
@@ -49,8 +49,8 @@ export const q = {
   leagues: () => all<LeagueRow>('SELECT * FROM leagues ORDER BY lock_ts DESC'),
   league: async (id: number) => (await all<LeagueRow>('SELECT * FROM leagues WHERE id = ?', [id]))[0],
   addLeague: (l: LeagueRow) =>
-    run('INSERT INTO leagues (id, name, address, entry_fee, lock_ts, end_ts, require_sgt, universe, created_at, format, private, creator) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [l.id, l.name, l.address, l.entry_fee, l.lock_ts, l.end_ts, l.require_sgt, l.universe, l.created_at, l.format ?? 'top3', l.private ?? 0, l.creator ?? null]),
+    run('INSERT INTO leagues (id, name, address, entry_fee, lock_ts, end_ts, require_sgt, universe, created_at, format, private, creator, invite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [l.id, l.name, l.address, l.entry_fee, l.lock_ts, l.end_ts, l.require_sgt, l.universe, l.created_at, l.format ?? 'top3', l.private ?? 0, l.creator ?? null, l.invite ?? null]),
   entries: (id: number) => all<EntryRow>('SELECT * FROM entries WHERE league_id = ?', [id]),
   upsertEntry: (e: EntryRow) =>
     run('INSERT OR REPLACE INTO entries (league_id, entry, player, picks, captain) VALUES (?, ?, ?, ?, ?)', [e.league_id, e.entry, e.player, e.picks, e.captain]),
