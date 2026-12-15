@@ -55,9 +55,19 @@ pick() { # pick <filter> <count>
   done
 }
 pick 'Fresh' 2; pick 'Mid' 2; pick 'Established' 1
+# Bench: with five picked, a token with salary 12 or less goes on the bench (its salary sits in the right column).
+tap 'All' 3; sleep 2
+for i in 1 2 3 4 5 6; do
+  xy=$(dump | tr '>' '\n' | grep -E 'text="(8|9|10|11|12)"' | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '$1>800 && $2>950 && $4<1700 {print int(($1+$3)/2), int(($2+$4)/2); exit}')
+  [ -n "$xy" ] && { adb shell input tap $xy; echo "bench at $xy"; break; }
+  adb shell input swipe 540 1500 540 1000 300; sleep 1
+done
+sleep 2
 adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
 scroll_to 'Lock team.*|.*over the salary cap|Pick .* more|Pick at least.*|At most.*'; shot draft-bottom
 tap 'Lock team.*' && wallet_ok sign; sleep 20; shot entered
+# Late swap: tap the captain's chip in Your five, then the first replacement offered, and sign.
+tap '.*\(C\)' 5 && sleep 2 && tap 'Salary .*' 5 && wallet_ok swap; sleep 12; shot swapped
 adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
 # League chat: every message is signed by the wallet.
 scroll_to 'Talk your picks up' && tap 'Talk your picks up' 3 && adb shell input text 'My%sfive%swill%soutlast%syours' && adb shell input keyevent KEYCODE_BACK && sleep 1 && tap 'Send' 3 && wallet_ok chat; sleep 8; shot chat
@@ -68,7 +78,9 @@ adb shell am start -a android.intent.action.VIEW -d "ekor://radar" $PKG >/dev/nu
 adb shell am start -a android.intent.action.VIEW -d "ekor://create" $PKG >/dev/null; sleep 4; shot create
 # A private head-to-head league for a friend: created on devnet, opens on its invite QR.
 tap 'Friday long shots' 3 && adb shell input text 'Demo%sduel' && adb shell input keyevent KEYCODE_BACK; sleep 1
-tap 'Head-to-head' 3; scroll_to 'Create league' && tap 'Create league' 3; sleep 18; shot league-created
+tap 'Head-to-head' 3; tap '10 SKR' 3; scroll_to 'Create league' && tap 'Create league' 3; sleep 18; shot league-created
+# The entry fee is paid in devnet SKR: the faucet tops the wallet up.
+scroll_to 'Get 100 SKR' && tap 'Get 100 SKR' 3; sleep 10; shot faucet
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
