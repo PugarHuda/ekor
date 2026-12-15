@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <radialGradient id="lamp" cx="62%" cy="30%" r="62%"><stop offset="0" stop-color="#FFCC33" stop-opacity="0.32"/><stop offset="1" stop-color="#FFCC33" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gold" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#FFE38A"/><stop offset="0.55" stop-color="#FFCC33"/><stop offset="1" stop-color="#E0A80F"/></radialGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="#0F3D2E"/>
+    <rect x="64" width="64" height="512" fill="#0A2C21" opacity="0.45"/><rect x="192" width="64" height="512" fill="#0A2C21" opacity="0.45"/><rect x="320" width="64" height="512" fill="#0A2C21" opacity="0.45"/><rect x="448" width="64" height="512" fill="#0A2C21" opacity="0.45"/>
+    <rect width="512" height="512" fill="url(#lamp)"/>
+  </g>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+    <path d="M 236 206 C 146 200, 86 240, 46 300 C 126 260, 166 250, 236 246 Z" fill="#E8E2CB"/>
+    <path d="M 232 246 C 142 240, 92 322, 58 382 C 132 342, 162 292, 232 288 Z" fill="#86CCF5"/>
+    <path d="M 240 288 C 150 282, 118 396, 92 456 C 158 416, 170 334, 240 330 Z" fill="#FF9466"/>
+    <circle cx="334" cy="248" r="122" fill="#9C7408"/>
+    <circle cx="322" cy="236" r="122" fill="url(#gold)"/>
+    <circle cx="322" cy="236" r="98" fill="none" stroke="#C8930C" stroke-width="9"/>
+    <path d="M 240 176 A 98 98 0 0 1 330 138" fill="none" stroke="#FFF4C8" stroke-width="10" stroke-linecap="round" opacity="0.85"/>
+    <text x="322" y="296" text-anchor="middle" font-family="Big Shoulders Display" font-weight="900" font-size="178" fill="#0A2C21">e</text>
+  </g>
+</svg>
