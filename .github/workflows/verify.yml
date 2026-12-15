@@ -47,7 +47,8 @@ jobs:
           # Once started it repeats every 25 minutes for as long as a scoring window is open or near.
           code=0
           for i in $(seq 1 12); do
-            node scripts/verify.mjs && code=0 || code=$?
+            # A failed round is flagged at once and stays failed; recording goes on so no window is missed.
+            node scripts/verify.mjs || { code=1; echo "::error title=Verifier::round $i failed at $(date -u +%H:%M) UTC, see the log"; }
             [ -f /tmp/active ] || break
             [ "$i" -lt 12 ] && sleep 1500
           done
