@@ -95,13 +95,11 @@ export const q = {
   chat: (id: number) => all<{ player: string; text: string; ts: number }>('SELECT player, text, ts FROM chat WHERE league_id = ? ORDER BY ts DESC LIMIT 50', [id]),
   say: (id: number, player: string, text: string, ts: number) => run('INSERT INTO chat (league_id, player, text, ts) VALUES (?, ?, ?, ?)', [id, player, text, ts]),
   lastSaidAt: async (id: number, player: string) => (await all<{ ts: number | null }>('SELECT MAX(ts) AS ts FROM chat WHERE league_id = ? AND player = ?', [id, player]))[0]?.ts ?? 0,
-  // `ip` is a keyed hash, never the address. Registration is unsigned, so eviction is per network, not per wallet: one network can't evict another
-  // device's token, and can't pile up more than five. Invalid tokens are deleted on their first failed send.
-  hasPushToken: async (token: string, player: string) => (await all('SELECT 1 FROM push_tokens WHERE token = ? AND player = ?', [token, player])).length > 0,
-  pushTokenCount: async (player: string) => Number((await all<{ n: number }>('SELECT COUNT(*) AS n FROM push_tokens WHERE player = ?', [player]))[0]?.n ?? 0),
-  pushToken: async (token: string, player: string, ip: string) => {
-    await run('INSERT OR REPLACE INTO push_tokens (token, player, at, ip) VALUES (?, ?, ?, ?)', [token, player, Date.now(), ip])
-    await run('DELETE FROM push_tokens WHERE ip = ? AND token NOT IN (SELECT token FROM push_tokens WHERE ip = ? ORDER BY at DESC LIMIT 5)', [ip, ip])
+  // Registrations are signed by the wallet, so keeping only its newest five devices is safe to do on insert.
+  // Invalid tokens are deleted on their first failed send.
+  pushToken: async (token: string, player: string) => {
+    await run('INSERT OR REPLACE INTO push_tokens (token, player, at) VALUES (?, ?, ?)', [token, player, Date.now()])
+    await run('DELETE FROM push_tokens WHERE player = ? AND token NOT IN (SELECT token FROM push_tokens WHERE player = ? ORDER BY at DESC LIMIT 5)', [player, player])
   },
   dropPushToken: (token: string) => run('DELETE FROM push_tokens WHERE token = ?', [token]),
   pushTokens: () => all<{ token: string; player: string }>('SELECT token, player FROM push_tokens'),

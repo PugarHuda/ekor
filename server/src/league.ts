@@ -112,3 +112,27 @@ export async function radar(l: LeagueRow, now = Date.now()) {
   })
   return { league: l.id, name: l.name, since: from, phase: now >= l.lock_ts ? 'since the draft closed' : 'since the league opened', tokens: rows, tiers }
 }
+
+// A team's score through the week, every 3 hours since the draft closed, next to the Ekor Index:
+// the same scoring as the board, with the end price taken from the hour before each point.
+export async function history(l: LeagueRow, entry: string, now = Date.now()) {
+  if (now < l.lock_ts) return { points: [] as { ts: number; score: number; index: number | null }[] }
+  const universe: Card[] = JSON.parse(l.universe)
+  const cards = new Map(universe.map((c) => [c.token, c]))
+  const e = (await q.entries(l.id)).find((x) => x.entry === entry)
+  if (!e) return { points: [] }
+  const picks: string[] = JSON.parse(e.picks)
+  const idx = indexTeam(universe)
+  const tokens = [...new Set([...picks, ...(e.bench ? [e.bench] : []), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
+  const to = Math.min(now, l.end_ts)
+  const snaps = await q.snapsOf(tokens, l.lock_ts, to)
+  const of = (t: string, from: number, until: number) => snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= until)
+  const startOf = new Map(tokens.map((t) => [t, median(of(t, l.lock_ts, l.lock_ts + START_WINDOW).length ? of(t, l.lock_ts, l.lock_ts + START_WINDOW) : of(t, l.lock_ts, to).slice(0, 1))]))
+  const at = (t: string, ts: number) => ({ start: startOf.get(t)!, end: median(of(t, ts - H, ts).length ? of(t, ts - H, ts) : of(t, l.lock_ts, ts).slice(-1)), tier: cards.get(t)!.tier })
+  const points = []
+  for (let ts = l.lock_ts + 3 * H; ts <= to; ts += 3 * H) {
+    const team = teamScore(picks.map((p) => at(p, ts)), e.captain, e.bench && cards.has(e.bench) ? at(e.bench, ts) : undefined)
+    points.push({ ts, score: team.total, index: idx ? teamScore(idx.picks.map((p) => at(p, ts)), idx.captain).total : null })
+  }
+  return { points }
+}

@@ -1,11 +1,11 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, getPublicKeyFromAddress, signatureBytes, verifySignature, type Address } from '@solana/kit'
 import { q, type Format, type LeagueRow } from './db.ts'
 import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
 import { buildUniverse, checkBench, checkLineup, randomTeam, RULES, type Card } from './universe.ts'
-import { board, END_WINDOW, radar, results, START_WINDOW } from './league.ts'
+import { board, END_WINDOW, history, radar, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
 import { cardPng, type CardData } from './card.ts'
 import { pushEnabled, sendPush } from './push.ts'
@@ -169,6 +169,23 @@ app.get('/s/:id/:entry', async (c) => {
 <p><a href="ekor://league/${id}${q_}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
 })
 
+// Hall of survivors: across every weekly league that has locked, the tokens that kept at least half their
+// liquidity most often. Built from the same Rug Radar numbers.
+app.get('/survivors', async (c) => {
+  const by = new Map<string, { token: string; symbol: string; image: string | null; tier: string; leagues: number; survived: number; kept: number }>()
+  for (const l of (await q.leagues()).filter((x) => !x.private && x.lock_ts <= Date.now())) {
+    for (const t of (await radar(l)).tokens) {
+      const s = by.get(t.token) ?? { token: t.token, symbol: t.symbol, image: t.image, tier: t.tier, leagues: 0, survived: 0, kept: 0 }
+      s.leagues++
+      if (t.kept >= 50) s.survived++
+      s.kept += Math.min(t.kept, 200)
+      by.set(t.token, s)
+    }
+  }
+  const list = [...by.values()].map((s) => ({ ...s, kept: Math.round(s.kept / s.leagues) })).sort((a, b) => b.survived - a.survived || b.kept - a.kept)
+  return c.json(list.slice(0, 15))
+})
+
 // Rug Radar for one league, or for the newest league when id is "latest".
 app.get('/radar/:id', async (c) => {
   const id = c.req.param('id')
@@ -177,6 +194,7 @@ app.get('/radar/:id', async (c) => {
   if (!l) return c.json({ error: 'no league yet' }, 404)
   return c.json(await radar(l))
 })
+app.get('/leagues/:id/history/:entry', async (c) => c.json(await history(await leagueOf(c), c.req.param('entry'))))
 app.get('/leagues/:id/results', async (c) => {
   const r = await q.result((await leagueOf(c)).id)
   return r ? c.body(r.body, 200, { 'content-type': 'application/json' }) : c.json({ error: 'not settled' }, 404)
@@ -352,10 +370,11 @@ app.post('/leagues/:id/chat', async (c) => {
   return c.json({ ok: true })
 })
 
-// The app registers its FCM device token for the wallet it plays with. Alerts carry no private data
-// (ranks and pool liquidity are public), so the token is not tied to a signature.
+// The app registers its FCM device token for the wallet it plays with, signed by that wallet over
+// "Ekor push / player / time / token", so nobody can bind a device to someone else's alerts.
+export const pushMessage = (player: string, ts: number, token: string) => new TextEncoder().encode(`Ekor push\nplayer:${player}\nts:${ts}\n${token}`)
 app.post('/push/register', async (c) => {
-  const b = await c.req.json<{ player?: string; token?: string }>().catch(() => ({}) as any)
+  const b = await c.req.json<{ player?: string; token?: string; ts?: number; signed?: string }>().catch(() => ({}) as any)
   let player: string
   try {
     player = address(String(b.player))
@@ -364,12 +383,10 @@ app.post('/push/register', async (c) => {
   }
   const token = String(b.token ?? '')
   if (!/^[\w:-]{20,4096}$/.test(token)) return c.json({ error: 'bad token' }, 400) // FCM tokens: letters, digits, _ - :
-  // Store only a keyed hash of the network address: enough to cap registrations, useless to anyone else.
-  const net = createHmac('sha256', process.env.ADMIN_TOKEN ?? 'ekor').update(c.req.header('x-real-ip') ?? 'local').digest('hex').slice(0, 16)
-  // Hard cap for new devices; a device already registered always gets through, so it can't be locked out.
-  // ponytail: unsigned on purpose (no wallet prompt on every launch); a signed registration closes the rest if needed.
-  if (!(await q.hasPushToken(token, player)) && (await q.pushTokenCount(player)) >= 10) return c.json({ error: 'too many devices for this wallet' }, 429)
-  await q.pushToken(token, player, net)
+  if (Math.abs(Date.now() - Number(b.ts)) > 5 * 60_000) return c.json({ error: 'registration too old, try again' }, 400)
+  if (!(await signedBy(player, pushMessage(player, Number(b.ts), token), new Uint8Array(Buffer.from(String(b.signed ?? ''), 'base64')))))
+    return c.json({ error: 'signature does not match' }, 401)
+  await q.pushToken(token, player)
   return c.json({ ok: true, push: pushEnabled })
 })
 

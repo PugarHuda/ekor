@@ -12,6 +12,7 @@ export default function RadarScreen() {
   const insets = useSafeAreaInsets()
   const q = useQuery({ queryKey: ['radar'], queryFn: () => api.radar(), refetchInterval: 120_000 })
   const d = q.data
+  const hall = useQuery({ queryKey: ['survivors'], queryFn: () => api.survivors(), staleTime: 600_000 })
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.turf }}
@@ -65,6 +66,21 @@ export default function RadarScreen() {
           </Pressable>
         ))}
       </View>
+      {hall.data?.length ? (
+        <View style={{ marginTop: 26 }}>
+          <T f="display" style={{ fontSize: 28 }}>Hall of survivors</T>
+          <T style={{ fontSize: 15, color: C.dim, marginBottom: 6 }}>Across every weekly league so far: the tokens that most often kept at least half their liquidity.</T>
+          {hall.data.map((s, i) => (
+            <Pressable key={s.token} onPress={() => router.push(`/token/${s.token}`)} accessibilityRole="button"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderColor: C.rail }}>
+              <T f="black" style={{ width: 28, fontSize: 24, color: C.silk }}>{i + 1}</T>
+              <TokenLogo uri={s.image} symbol={s.symbol} color={TIER[s.tier].color} size={30} />
+              <T f="display" style={{ flex: 1, fontSize: 20 }} numberOfLines={1}>{s.symbol}</T>
+              <T f="semi" style={{ fontSize: 15, color: C.dim }}>{s.survived} of {s.leagues} {s.leagues === 1 ? 'league' : 'leagues'}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {d && !d.tokens.length ? <T style={{ color: C.dim, fontSize: 16, marginTop: 10 }}>No snapshots yet. The first ones land within 15 minutes of a league opening.</T> : null}
     </ScrollView>
   )

@@ -5,7 +5,6 @@ import Svg, { Polyline } from 'react-native-svg'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
-import { registerPush } from '../lib/push'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
 import { Attribution, Btn, C, Err, Form, Pct, T, TIER, TierTag, TokenLogo } from './ui'
@@ -137,7 +136,6 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
       await api.sync(league!.id, k)
       await setFollowed({ leagueId: league!.id, player: acc.address, k })
       await startBackground().catch(() => {})
-      await registerPush(acc.address)
       await refresh().catch(() => {})
     },
     onSuccess: onEntered,

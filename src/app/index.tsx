@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
-import { registerPush } from '../lib/push'
 import { useEffect } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { SEEN_HOW } from './how'
 import { Btn, C, Err, T } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
@@ -69,9 +70,10 @@ export default function Home() {
     queryFn: async () => (await Promise.all((await getMine()).map(async (m) => ({ l: await api.league(m.id, m.k).catch(() => null), k: m.k })))).filter((x) => x.l),
   })
   const st = record.data?.stats
+  // First launch: explain the rules once.
   useEffect(() => {
-    if (account) void registerPush(account.address)
-  }, [account?.address])
+    void AsyncStorage.getItem(SEEN_HOW).then((v) => v || router.push('/how'))
+  }, [])
   const list = leagues.data ?? []
   const open = list.filter((l) => l.status === 'open')
   const rest = list.filter((l) => l.status !== 'open')
@@ -154,6 +156,9 @@ export default function Home() {
       <Pressable onPress={() => router.push('/radar')} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 6, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}>
         <T f="display" style={{ fontSize: 24 }}>Rug Radar</T>
         <T style={{ fontSize: 15, color: C.dim }}>Which long-tail tokens are losing their liquidity right now</T>
+      </Pressable>
+      <Pressable onPress={() => router.push('/how')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
+        <T f="bold" style={{ fontSize: 17, color: C.silk }}>How to play</T>
       </Pressable>
       <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>Scan an invite or check any token</T>

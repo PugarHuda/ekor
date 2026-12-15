@@ -40,7 +40,8 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell 'screenrecord --bit-rate 6000000 /sdcard/demo1.mp4; screenrecord --bit-rate 6000000 /sdcard/demo2.mp4' & REC=$!
 T0=$(date +%s)  # marks.txt: seconds into demo.mp4 for each screenshot
 
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot how
+tap 'Let.s play' 5; sleep 3; shot home
 tap 'Connect wallet' && wallet_ok connect; sleep 5; shot connected
 tap 'Weekly League.*' ; sleep 6; shot league
 tap 'Check token safety' && sleep 6 && shot token-card

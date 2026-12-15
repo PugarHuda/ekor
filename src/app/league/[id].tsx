@@ -8,9 +8,32 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { getBase64Decoder } from '@solana/kit'
+import Svg, { Line, Polyline } from 'react-native-svg'
 import { rememberLeague } from '../../lib/store'
+import { pushActive, registerPush } from '../../lib/push'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
 import { Attribution, Btn, C, Err, T } from '../../components/ui'
+
+// Your score through the week (silk) against the Ekor Index (dashed), from the 15-minute snapshots.
+function ScoreChart({ id, k, entry }: { id: number; k?: string; entry: string }) {
+  const q = useQuery({ queryKey: ['history', id, entry], queryFn: () => api.history(id, entry, k), staleTime: 600_000 })
+  const pts = q.data?.points ?? []
+  if (pts.length < 2) return null
+  const ys = pts.flatMap((p) => [p.score, p.index ?? p.score])
+  const lo = Math.min(0, ...ys), hi = Math.max(...ys)
+  const y = (v: number) => 74 - ((v - lo) / (hi - lo || 1)) * 70
+  const line = (f: (p: (typeof pts)[number]) => number) => pts.map((p, i) => `${(i / (pts.length - 1)) * 300},${y(f(p))}`).join(' ')
+  return (
+    <View style={{ marginTop: 10, marginLeft: 48 }}>
+      <T style={{ fontSize: 13, color: C.dim }}>Your score through the week, against the Ekor Index</T>
+      <Svg width="100%" height={78} viewBox="0 0 300 78" preserveAspectRatio="none" accessibilityLabel="Score over the week">
+        <Line x1="0" x2="300" y1={y(0)} y2={y(0)} stroke={C.rail} strokeWidth={1} />
+        {pts[0].index != null ? <Polyline points={line((p) => p.index ?? 0)} fill="none" stroke={C.dim} strokeWidth={1.5} strokeDasharray="4 3" /> : null}
+        <Polyline points={line((p) => p.score)} fill="none" stroke={C.silk} strokeWidth={2.5} />
+      </Svg>
+    </View>
+  )
+}
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 
@@ -32,6 +55,7 @@ function Picks({ tokens, captain, owned }: { tokens: TokenScore[]; captain: numb
               {t.kept < 20 ? `Rugged, ${t.kept}% liquidity left` : `Liquidity kept ${t.kept}%`}
             </T>
             {owned[t.token] != null ? <T style={{ fontSize: 14, color: C.dim }}>Picked by {owned[t.token]}%</T> : null}
+            {owned[t.token] != null && owned[t.token] <= 25 && t.total >= 20 ? <T f="bold" style={{ fontSize: 14, color: C.silk }}>Contrarian</T> : null}
           </View>
         </View>
       ))}
@@ -57,7 +81,7 @@ function IndexRow({ index, owned }: { index: NonNullable<Board['index']>; owned:
   )
 }
 
-function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places }: { r: Row; rank: number; me: boolean; prize: string | null; owned: Board['owned']; vsIndex: number | null; drafting: boolean; places: number }) {
+function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places, leagueId, leagueKey }: { r: Row; rank: number; me: boolean; prize: string | null; owned: Board['owned']; vsIndex: number | null; drafting: boolean; places: number; leagueId: number; leagueKey?: string }) {
   const [open, setOpen] = useState(me)
   const paid = rank <= places && !drafting
   return (
@@ -84,6 +108,7 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places }: { r:
           </T>
         ) : null}
         {open && r.tokens.length ? <Picks tokens={r.tokens} captain={r.captain} owned={owned} /> : null}
+        {open && me && r.tokens.length ? <ScoreChart id={leagueId} k={leagueKey} entry={r.entry} /> : null}
         {open && r.bench ? (
           <T style={{ fontSize: 14, color: r.bench.in ? C.silk : C.dim, marginLeft: 48, marginTop: 6 }}>
             {r.bench.in ? `Bench ${r.bench.symbol} stepped in for ${r.tokens.find((t) => t.token === r.bench!.for)?.symbol ?? 'a rugged pick'}: ${r.bench.total.toFixed(1)} pts` : `Bench ${r.bench.symbol} wasn't needed`}
@@ -186,6 +211,23 @@ function Chat({ id, k, me }: { id: number; k?: string; me: string }) {
   )
 }
 
+// Push alerts are opt-in: one signature binds this phone to your wallet's rug and rank alerts.
+function PushOptIn({ me }: { me: string }) {
+  const { signMessages } = useMobileWallet()
+  const on = useQuery({ queryKey: ['push', me], queryFn: () => pushActive(me) })
+  const go = useMutation({ mutationFn: () => registerPush(me, signMessages), onSuccess: () => void on.refetch() })
+  if (on.data) return <T f="semi" style={{ fontSize: 15, color: C.dim, marginBottom: 12 }}>Push alerts are on for this phone.</T>
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <Pressable onPress={() => go.mutate()} disabled={go.isPending} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+        <T f="bold" style={{ fontSize: 16, color: C.silk }}>{go.isPending ? 'Waiting for your wallet…' : 'Get rug alerts on this phone'}</T>
+      </Pressable>
+      <T style={{ fontSize: 13, color: C.mute }}>Your wallet signs once, so only you can turn alerts on for your team.</T>
+      <Err e={go.error} />
+    </View>
+  )
+}
+
 const Stat = ({ v, k, hot }: { v: string; k: string; hot?: boolean }) => (
   <View style={{ flex: 1 }}>
     <T f="black" style={{ fontSize: 26, lineHeight: 30, color: hot ? C.silk : C.chalk }} numberOfLines={1}>{v}</T>
@@ -282,6 +324,7 @@ export default function LeagueScreen() {
               {status === 'open' ? (
                 <T f="semi" style={{ fontSize: 17, color: C.silk, marginBottom: 14 }}>Your team is locked in. Scoring starts when the draft closes.</T>
               ) : null}
+              {mine >= 0 && account && (status === 'open' || status === 'live') ? <PushOptIn me={account.address} /> : null}
               {status === 'settled' && l.dispute ? <Dispute id={id} k={k} d={l.dispute} onDone={() => void reload()} /> : null}
               {status === 'settled' && mine >= 0 ? (
                 <View style={{ backgroundColor: myWin ? C.silk : C.deep, borderRadius: 6, padding: 20, marginBottom: 18 }}>
@@ -311,7 +354,7 @@ export default function LeagueScreen() {
                 {rows.map((r, i) => (
                   <View key={r.entry}>
                     {index && r.score < index.score && (i === 0 || rows[i - 1].score >= index.score) ? <IndexRow index={index} owned={owned} /> : null}
-                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} owned={owned} vsIndex={i === mine && index ? r.score - index.score : null} drafting={status === 'open'} places={split.length} />
+                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} owned={owned} vsIndex={i === mine && index ? r.score - index.score : null} drafting={status === 'open'} places={split.length} leagueId={id} leagueKey={k} />
                     {i === split.length - 1 && rows.length > split.length ? (
                       <T f="semi" style={{ fontSize: 14, color: C.silk, paddingVertical: 6, paddingLeft: 17 }}>Prizes stop here</T>
                     ) : null}

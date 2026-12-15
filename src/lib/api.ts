@@ -65,9 +65,11 @@ export const api = {
   leagues: () => req<League[]>('/leagues'),
   league: (id: number, k?: string) => req<LeagueDetail>(`/leagues/${id}${key(k)}`),
   board: (id: number, k?: string) => req<Board>(`/leagues/${id}/board${key(k)}`),
+  history: (id: number, entry: string, k?: string) => req<{ points: { ts: number; score: number; index: number | null }[] }>(`/leagues/${id}/history/${entry}${key(k)}`),
   results: (id: number, k?: string) => req<Results>(`/leagues/${id}/results${key(k)}`),
   token: (addr: string) => req<TokenInfo>(`/token/${addr}`),
   radar: (id: number | 'latest' = 'latest') => req<Radar>(`/radar/${id}`),
+  survivors: () => req<{ token: string; symbol: string; image: string | null; tier: Tier; leagues: number; survived: number; kept: number }[]>('/survivors'),
   player: (addr: string) => req<Profile>(`/players/${addr}`),
   createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),
@@ -81,7 +83,7 @@ export const api = {
   chat: (id: number, k?: string) => req<{ player: string; text: string; ts: number }[]>(`/leagues/${id}/chat${key(k)}`),
   say: (id: number, body: { player: string; text: string; ts: number; signed: string }, k?: string) =>
     req(`/leagues/${id}/chat${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
-  registerPush: (player: string, token: string) => req<{ ok: boolean; push: boolean }>('/push/register', { method: 'POST', body: JSON.stringify({ player, token }) }),
+  registerPush: (body: { player: string; token: string; ts: number; signed: string }) => req<{ ok: boolean; push: boolean }>('/push/register', { method: 'POST', body: JSON.stringify(body) }),
   sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 
