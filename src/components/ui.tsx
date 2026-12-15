@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, Text, View, type TextProps } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, Text, View, type TextProps } from 'react-native'
 import type { Tier } from '../lib/api'
 
 // Racecard palette: turf, chalk and one silk yellow. Long-tail tokens are the long shots.
@@ -77,10 +77,14 @@ export const Pct = ({ v, size = 15 }: { v: number; size?: number }) => (
   </T>
 )
 
-export const Attribution = () => (
-  <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-    <T style={{ fontSize: 13, color: C.mute }}>Price, liquidity and pool data by CoinGecko</T>
-  </View>
+// CoinGecko attribution guide: linked text, next to the data it covers.
+const CG_URL = 'https://www.coingecko.com/en/api/?utm_source=ekor&utm_medium=referral'
+export const Attribution = ({ center }: { center?: boolean }) => (
+  <Pressable onPress={() => void Linking.openURL(CG_URL)} hitSlop={8} accessibilityRole="link" style={{ alignSelf: center ? 'center' : 'flex-start', paddingVertical: 6 }}>
+    <T style={{ fontSize: 14, color: C.dim }}>
+      Powered by <T f="semi" style={{ fontSize: 14, color: C.chalk, textDecorationLine: 'underline' }}>CoinGecko API</T>
+    </T>
+  </Pressable>
 )
 
 export const Err = ({ e }: { e: unknown }) =>

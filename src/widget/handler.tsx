@@ -36,7 +36,7 @@ export function EkorWidget({ s }: { s: Snapshot }) {
       ) : (
         <TextWidget text="Not in a league yet. Tap to draft 5 tokens." style={{ fontSize: 15, color: '#F1EEDF' }} />
       )}
-      <TextWidget text="Data: CoinGecko" style={{ fontSize: 10, color: '#6F9A86' }} />
+      <TextWidget text="Powered by CoinGecko API" style={{ fontSize: 10, color: '#6F9A86' }} />
     </FlexWidget>
   )
 }

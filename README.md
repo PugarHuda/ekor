@@ -15,6 +15,10 @@ One Seeker, one entry: leagues can require a **Seeker Genesis Token**, so one pl
 
 Screenshots come from the release APK on an Android emulator with Solana Mobile's fakewallet (`.github/workflows/emulator.yml`).
 
+Scaffolded on 14 Dec 2026 from the official Solana Mobile template (`npx solana-mobile@latest create --template expo-kit-anchor`), which comes with Mobile Wallet Adapter wired up. Everything else in this repo was built for the hackathon: the Anchor program, the scoring oracle and API, the draft and league screens, the home-screen widget and the Seeker Genesis Token check.
+
+**Get it:** [latest APK](https://github.com/PugarHuda/ekor/releases/latest) for Android, Seeker or an emulator with the Fake Wallet.
+
 ## How it works
 
 1. **Draft.** Every league gets a draft pool of about 60 tokens from CoinGecko's onchain data: trending pools, new pools and the top pools on Solana. Majors and stablecoins are left out, and so is any pool under $30K liquidity. Each token has a tier and a salary:
@@ -41,7 +45,7 @@ The server is the only thing that holds the API key: the APK never sees it (see 
 | `/onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder concentration |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Price chart on the token card |
 
-Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 15 minutes. The app shows "Data by CoinGecko" on every screen.
+Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a whole league of players costs a few calls per 15 minutes. Following the [attribution guide](https://brand.coingecko.com/resources/attribution-guide), the app shows "Powered by CoinGecko API", linked to coingecko.com/en/api, right above the draft pool and under the standings, and the widget carries the same line.
 
 ## How Solana Mobile is used
 

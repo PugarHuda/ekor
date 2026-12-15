@@ -7,7 +7,7 @@ import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
-import { Btn, C, Err, Pct, T, TIER, TierTag } from './ui'
+import { Attribution, Btn, C, Err, Pct, T, TIER, TierTag } from './ui'
 
 const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
 const FILTER = { all: 'All', fresh: 'Fresh', menengah: 'Mid', mapan: 'Established' } as const
@@ -168,6 +168,7 @@ export function DraftList({ d }: { d: DraftState }) {
           )
         })}
       </View>
+      <Attribution />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: 1, borderColor: C.rail }}>
         <T style={{ fontSize: 14, color: C.dim }}>{list.length} tokens in the draft pool</T>
         <T style={{ fontSize: 14, color: C.dim }}>Salary, 24h change</T>

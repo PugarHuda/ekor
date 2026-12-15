@@ -177,7 +177,7 @@ export default function LeagueScreen() {
           )}
         </>
       )}
-      <Attribution />
+      {drafting ? null : <Attribution center />}
     </ScrollView>
     {drafting ? (
       <View style={{ paddingBottom: insets.bottom + 8, backgroundColor: C.deep }}>

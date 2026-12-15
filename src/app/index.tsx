@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, countdown, short, skr, type League } from '../lib/api'
-import { Attribution, Btn, C, Err, T } from '../components/ui'
+import { Btn, C, Err, T } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`
@@ -103,7 +103,6 @@ export default function Home() {
       <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 10, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>Got an invite? Scan its QR code</T>
       </Pressable>
-      <Attribution />
     </ScrollView>
   )
 }
