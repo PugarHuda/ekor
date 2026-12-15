@@ -7,6 +7,7 @@ import { useLang } from '../lib/i18n'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
+import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { SEEN_HOW } from './how'
@@ -32,8 +33,9 @@ function Ticket({ l }: { l: League }) {
       </View>
       <T raw f="black" style={[ink, { fontSize: 44, lineHeight: 48, marginTop: 6 }]}>{l.name}</T>
       <T f="semi" style={[ink, { fontSize: 17, marginTop: 2 }]}>
-        The top three split the pot 60/30/10{l.requireSgt ? '. Seeker owners only' : ''}
+        The top three split the pot 60/30/10{l.requireSgt ? '. Seeker owners only, one entry per Seeker' : ''}
       </T>
+      {l.sponsor ? <T f="bold" style={[ink, { fontSize: 15, marginTop: 4 }]}>Pot presented by {l.sponsor}</T> : null}
       <View style={{ height: 1.5, backgroundColor: 'rgba(10,44,33,0.25)', marginVertical: 14 }} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View>
@@ -46,6 +48,38 @@ function Ticket({ l }: { l: League }) {
         <T f="bold" style={{ fontSize: 18, color: C.silk }}>{l.status === 'open' ? 'Draft your five' : 'Watch the race'}</T>
       </View>
     </Sink>
+  )
+}
+
+// Ekor Pro, paid in SKR: earlier rug alerts and more private leagues. The payment is a sponsored transfer the
+// server checks onchain before it counts.
+function ProCard({ me }: { me: string }) {
+  const pro = useQuery({ queryKey: ['pro', me], queryFn: () => api.pro(me) })
+  const send = useSponsoredTx()
+  const buy = useMutation({
+    mutationFn: async () => {
+      const { tx } = await api.proTx(me)
+      return api.proConfirm(me, await send(tx))
+    },
+    onSuccess: () => void pro.refetch(),
+  })
+  if (!pro.data) return null
+  const p = pro.data
+  return (
+    <View style={{ marginTop: 20, borderWidth: 1.5, borderColor: C.silk, borderRadius: 12, padding: 16 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T f="display" style={{ fontSize: 26 }}>Ekor Pro</T>
+        <T f="bold" style={{ fontSize: 16, color: C.silk }}>{p.active ? `Active until ${new Date(p.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : `${Number(p.price) / 1e6} SKR for ${p.days} days`}</T>
+      </View>
+      {p.perks.map((x) => <T key={x} style={{ fontSize: 15, color: C.dim, marginTop: 4 }}>{x}</T>)}
+      {p.active ? null : (
+        <View style={{ marginTop: 12 }}>
+          <Btn label="Get Ekor Pro" kind="ghost" onPress={() => buy.mutate()} busy={buy.isPending} />
+          <T style={{ fontSize: 13, color: C.mute, marginTop: 6 }}>Paid in devnet SKR. Short of SKR? Open a league with an entry fee and tap Get 100 SKR.</T>
+        </View>
+      )}
+      <Err e={buy.error} />
+    </View>
   )
 }
 
@@ -166,6 +200,8 @@ export default function Home() {
           ) : null}
         </View>
       ) : null}
+
+      {account ? <ProCard me={account.address} /> : null}
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20 }}>
         <T f="display" style={{ fontSize: 26 }}>Leagues with friends</T>

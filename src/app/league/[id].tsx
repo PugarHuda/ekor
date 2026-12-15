@@ -202,6 +202,7 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places, league
           <T f="black" style={{ width: 48, fontSize: 34, lineHeight: 38, color: paid && !drafting ? C.silk : C.dim }}>{drafting ? '·' : rank}</T>
           <View style={{ flex: 1 }}>
             <T f="display" style={{ fontSize: 22 }}>{me ? 'You' : short(r.player)}</T>
+            {r.demo ? <T raw style={{ fontSize: 13, color: C.mute }}>{r.demo}</T> : null}
             {prize ? <T f="semi" style={{ fontSize: 14, color: C.silk }}>{ordinal(rank)} pays {prize} SKR</T> : null}
           </View>
           {drafting ? null : <T f="black" style={{ fontSize: 30, color: r.score >= 0 ? C.chalk : C.loss }}>{r.score.toFixed(1)}</T>}
@@ -493,6 +494,8 @@ export default function LeagueScreen() {
       ) : (
         <>
           <T raw f="black" style={{ fontSize: 46, lineHeight: 50 }}>{l.name}</T>
+          {l.sponsor ? <T raw f="bold" style={{ fontSize: 16, color: C.silk }}>Pot presented by {l.sponsor}</T> : null}
+          {l.seeker ? <T f="semi" style={{ fontSize: 15, color: C.dim }}>Seeker owners only: one entry per Seeker Genesis Token</T> : null}
           <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, marginTop: 10, marginBottom: 18, gap: 10 }}>
             {l.pot === '0' && l.entryFee !== '0' ? <Stat v="Fees" k={`entry fees are the pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot /> : l.pot === '0' ? <Stat v="No pot" k={`bragging rights, ${FORMAT[l.format ?? 'top3'].label.toLowerCase()}`} hot /> : <Stat v={`${skr(l.pot)} SKR`} k={`devnet pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot />}
             {status === 'open' || status === 'live' ? (

@@ -10,6 +10,7 @@ export type Card = {
 export type League = {
   id: number; name: string; address: string; entryFee: string; lockTs: number; endTs: number; requireSgt: boolean
   status: 'open' | 'live' | 'ended' | 'settled'; entries: number; format: Format; private: boolean
+  seeker?: boolean; sponsor?: string | null
 }
 export type Format = 'top3' | 'winner' | 'fifty' | 'duel'
 // Same rule as the server (score.ts): % of the pot per place.
@@ -36,6 +37,7 @@ export type TokenScore = { token: string; symbol: string; total: number; ret: nu
 export type Row = {
   entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[]
   bench: (TokenScore & { in: boolean; for: string | null }) | null
+  demo?: string | null // one of Ekor's own labelled demo wallets
 }
 // index: the Ekor Index benchmark team (never ranked); owned: % of teams that picked each token. Both appear once the draft closes.
 export type Board = { status: League['status']; rows: Row[]; owned: Record<string, number>; index: { picks: string[]; captain: number; score: number; tokens: TokenScore[] } | null }
@@ -73,6 +75,9 @@ export const api = {
   survivors: () => req<{ token: string; symbol: string; image: string | null; tier: Tier; leagues: number; survived: number; kept: number }[]>('/survivors'),
   player: (addr: string) => req<Profile>(`/players/${addr}`),
   telegramLink: (body: { player: string; ts: number; signed: string }) => req<{ url: string }>('/telegram/link', { method: 'POST', body: JSON.stringify(body) }),
+  pro: (player: string) => req<{ active: boolean; until: number; price: string; days: number; perks: string[] }>(`/pro/${player}`),
+  proTx: (player: string) => req<{ tx: string }>('/pro/tx', { method: 'POST', body: JSON.stringify({ player }) }),
+  proConfirm: (player: string, sig: string) => req<{ active: boolean; until: number }>('/pro/confirm', { method: 'POST', body: JSON.stringify({ player, sig }) }),
   faucet: (player: string) => req<{ ok: boolean; amount: string }>('/faucet', { method: 'POST', body: JSON.stringify({ player }) }),
   createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number; entryFee: string }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),

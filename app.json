@@ -36,7 +36,7 @@
           ]
         }
       ],
-      "versionCode": 9,
+      "versionCode": 10,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -92,6 +92,6 @@
     ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#0F3D2E",
-    "version": "0.3.8"
+    "version": "0.3.9"
   }
 }
