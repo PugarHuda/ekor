@@ -364,7 +364,7 @@ app.post('/push/register', async (c) => {
   }
   const token = String(b.token ?? '')
   if (!/^[\w:-]{20,4096}$/.test(token)) return c.json({ error: 'bad token' }, 400) // FCM tokens: letters, digits, _ - :
-  await q.pushToken(token, player)
+  await q.pushToken(token, player, c.req.header('x-real-ip') ?? 'local')
   return c.json({ ok: true, push: pushEnabled })
 })
 
