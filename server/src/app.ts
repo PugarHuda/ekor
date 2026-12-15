@@ -33,6 +33,8 @@ const mustLeague = async (id: string, key?: string | null, admin = false) => {
   return l
 }
 const leagueOf = (c: any) => mustLeague(c.req.param('id'), c.req.query('k'))
+// A network's identity for rate limits, hashed (x-real-ip is set by Vercel's edge, not by the client).
+const netOf = (c: any) => createHash('sha256').update(c.req.header('x-real-ip') ?? 'local').digest('hex').slice(0, 16)
 
 app.get('/health', (c) => c.json({ ok: true, plan, oracle: chain.oracle.address }))
 app.get('/rules', (c) => c.json(RULES))
@@ -161,7 +163,7 @@ app.get('/s/:id/:entry', async (c) => {
   const d = await cardData(id, entry, k)
   if (!d) return c.text('Entry not found', 404)
   const base = new URL(c.req.url).origin
-  const q_ = k ? `?k=${encodeURIComponent(k)}` : ''
+  const q_ = k ? `?k=${encodeURIComponent(k).replace(/'/g, '%27')}` : ''
   const img = `${base}/card/${id}/${entry}.png${q_}`
   const title = d.headline === 'Locked in' ? `My five long shots for ${d.league} on Ekor` : `${d.headline} in ${d.league} on Ekor`
   const esc = (s: string) => s.replace(/[<>&"]/g, (ch) => `&#${ch.charCodeAt(0)};`)
@@ -296,8 +298,10 @@ app.post('/leagues/:id/enter-tx', async (c) => {
   if ((await status(l)) !== 'open') return c.json({ error: 'league is locked' }, 400)
   const invalid = checkLineup(picks, captain, JSON.parse(l.universe)) ?? (bench ? checkBench(bench, picks, JSON.parse(l.universe)) : null)
   if (invalid) return c.json({ error: invalid }, 400)
-  // ponytail: no per-wallet sponsorship budget. The drain is capped by max_entries per league (rent ~0.002 SOL
-  // each); mainnet leagues require an SGT, one entry per Seeker. Add a signed-nonce + per-IP budget if abused.
+  // Sponsored entries are budgeted per network, so one person can't fill a free league with throwaway wallets.
+  // The Seeker Cup goes further: one entry per Seeker Genesis Token, checked onchain.
+  try { address(String(player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
+  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 6) return c.json({ error: 'six entries per day from one network' }, 429)
   const tx = await chain.enterTx(address(l.address!), address(player), picks.map((p) => address(p)), captain, bench ? address(bench) : undefined)
   if (l.private) await q.invite(l.id, player)
   return c.json({ tx })
@@ -324,6 +328,10 @@ app.post('/leagues/:id/challenge-tx', async (c) => {
   const text = String(reason ?? '').trim().slice(0, 500)
   if (text.length < 10) return c.json({ error: 'say in a sentence what looks wrong' }, 400)
   if (!(await q.result(l.id))) return c.json({ error: 'not settled yet' }, 400)
+  try { address(String(player)) } catch { return c.json({ error: 'connect a wallet first' }, 400) }
+  // Only players in the league can dispute it, so an outsider can't freeze everyone's claims for free.
+  if (!(await q.entries(l.id)).some((e) => e.player === player)) return c.json({ error: 'only players in this league can challenge it' }, 403)
+  if ((await q.hit(`challenge:${netOf(c)}`, 86_400_000)) > 3) return c.json({ error: 'too many challenges from one network today' }, 429)
   const hash = new Uint8Array(createHash('sha256').update(text).digest())
   await q.addChallengeReason(l.id, player, text)
   return c.json({ tx: await chain.challengeTx(address(l.address!), address(player), hash) })
@@ -377,6 +385,7 @@ app.post('/actions/league/:id', async (c) => {
   const invalid = team ? checkLineup(team.picks, team.captain, universe) : 'no legal team in this pool'
   if (invalid) return fail(`That team doesn't work: ${invalid}.`)
   const symbols = team!.picks.map((p) => universe.find((u) => u.token === p)!.symbol).join(', ')
+  if ((await q.hit(`enter:${netOf(c)}`, 86_400_000)) > 6) return c.json({ message: 'Six entries per day from one network.' }, 429)
   const transaction = await chain.enterTx(address(l.address!), address(player), team!.picks.map((p) => address(p)), team!.captain)
   return c.json({ type: 'transaction', transaction, message: `Entered ${l.name} with ${symbols} (captain ${symbols.split(', ')[0]}). Open Ekor to follow your team.` }, 200, actionHeaders)
 })
@@ -456,10 +465,12 @@ app.post('/faucet', async (c) => {
   } catch {
     return c.json({ error: 'connect a wallet first' }, 400)
   }
+  const net = netOf(c)
   // Check and claim in one queue, so parallel requests can't slip past the limits.
   const claim = async () => {
     const day = Date.now() - 86_400_000
     if (await q.faucetSince(day, player)) return 'one top-up per day'
+    if ((await q.hit(`faucet:${net}`, 86_400_000)) > 2) return 'two top-ups per day from one network'
     if ((await q.faucetSince(day)) >= 300) return 'the faucet is empty for today'
     await q.faucet(player)
     return null
@@ -577,7 +588,8 @@ export async function snapshot() {
   for (const l of await q.leagues()) if (now < l.end_ts + 3_600_000) for (const c of JSON.parse(l.universe) as Card[]) tokens.add(c.token)
   if (!tokens.size) return
   const data = await tokensMulti([...tokens])
-  await q.snaps([...data].map(([token, o]) => ({ token, ts: now, price: o.price, liq: o.liq })))
+  const ts = Date.now() // stamped after the fetch, so a slow fetch can't land inside a window that was already scored
+  await q.snaps([...data].map(([token, o]) => ({ token, ts, price: o.price, liq: o.liq })))
 }
 
 async function syncEntries(l: LeagueRow) {
@@ -693,7 +705,8 @@ async function awardBadges(l: LeagueRow) {
 async function settleDue() {
   const now = Date.now()
   for (const l of await q.leagues()) {
-    if (now < l.end_ts || (await q.result(l.id)) || !l.address) continue
+    // 10 minutes after the end, so an overlapping snapshot job has landed before the results are frozen.
+    if (now < l.end_ts + 600_000 || (await q.result(l.id)) || !l.address) continue
     // One league's problem never blocks the others; a data gap waits for an admin decision.
     await settleOne(l).catch((e) => console.error(`league ${l.id} not settled: ${e.message}`))
   }

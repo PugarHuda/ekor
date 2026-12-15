@@ -66,7 +66,7 @@ const enc = getAddressEncoder()
 // written into the published results. Verifying an already settled result passes allowGaps to rebuild it as posted.
 export async function results(l: LeagueRow, pot: bigint, now = Date.now(), allowGaps = false) {
   const b = await board(l, now)
-  const picked = new Set(b.rows.filter((r) => !r.invalid).flatMap((r) => r.picks)) // the Index alone never blocks a payout
+  const picked = new Set(b.rows.filter((r) => !r.invalid).flatMap((r) => (r.bench?.in ? [...r.picks, r.bench.token] : r.picks))) // the Index alone never blocks a payout
   const gaps = Object.entries(b.prices).filter(([t, o]) => picked.has(t) && (!o.start.price || !o.end.price)).map(([t]) => t)
   if (!allowGaps && gaps.length) throw new Error(`no snapshots in the start or end window for ${gaps.length} token(s); not settling yet`)
   const valid = b.rows.filter((r) => !r.invalid)
