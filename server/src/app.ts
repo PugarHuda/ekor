@@ -297,7 +297,9 @@ async function sgtOf(owner: Address): Promise<string | null> {
   return i < 0 ? null : mints[i]
 }
 app.get('/sgt/:owner', async (c) => {
-  const mint = await sgtOf(address(c.req.param('owner')))
+  const owner = mintOf(c.req.param('owner'))
+  if (!owner) return c.json({ error: 'not a Solana address' }, 400)
+  const mint = await sgtOf(owner)
   return c.json(mint ? { sgt: true, mint } : { sgt: false })
 })
 
@@ -593,7 +595,7 @@ app.get('/v1/token/:addr', async (c) => {
 app.get('/v1/history/:addr', async (c) => {
   const t = mintOf(c.req.param('addr'))
   if (!t) return c.json({ error: 'not a Solana token address' }, 400)
-  const days = Math.min(30, Math.max(1, Number(c.req.query('days') ?? 7)))
+  const days = Math.min(30, Math.max(1, Number(c.req.query('days')) || 7))
   return c.json({ token: t, every: '15 minutes', snapshots: (await q.history(t, Date.now() - days * 86_400_000)).map(({ ts, price, liq }) => ({ ts, price, liq })) })
 })
 
