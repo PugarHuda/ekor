@@ -5,7 +5,7 @@ import { AccessibilityInfo, Animated, Linking, Pressable, RefreshControl, Scroll
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWallet } from '../../lib/wallet'
-import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
+import { actionMessage, API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { getBase64Decoder } from '@solana/kit'
 import Svg, { Line, Polyline } from 'react-native-svg'
@@ -98,8 +98,14 @@ function LateSwap({ l, row, k, onDone }: { l: LeagueDetail; row: Row; k?: string
 
 // Leagues with an entry fee: the fee is paid in (devnet) SKR from the player's wallet. The faucet tops it up.
 function EntryFee({ fee }: { fee: string }) {
-  const { account, connect } = useWallet()
-  const go = useMutation({ mutationFn: async () => api.faucet((account ?? (await connect())).address) })
+  const { account, connect, signMessages } = useWallet()
+  const go = useMutation({
+    mutationFn: async () => {
+      const player = (account ?? (await connect())).address
+      const ts = Date.now()
+      return api.faucet({ player, ts, signed: getBase64Decoder().decode(await signMessages(actionMessage('faucet', player, ts))) })
+    },
+  })
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.deep, borderRadius: 10, padding: 12, marginBottom: 14 }}>
       <View style={{ flex: 1 }}>

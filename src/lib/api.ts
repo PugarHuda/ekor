@@ -78,8 +78,8 @@ export const api = {
   pro: (player: string) => req<{ active: boolean; until: number; price: string; days: number; perks: string[] }>(`/pro/${player}`),
   proTx: (player: string) => req<{ tx: string }>('/pro/tx', { method: 'POST', body: JSON.stringify({ player }) }),
   proConfirm: (player: string, sig: string) => req<{ active: boolean; until: number }>('/pro/confirm', { method: 'POST', body: JSON.stringify({ player, sig }) }),
-  faucet: (player: string) => req<{ ok: boolean; amount: string }>('/faucet', { method: 'POST', body: JSON.stringify({ player }) }),
-  createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number; entryFee: string }) =>
+  faucet: (body: { player: string; ts: number; signed: string }) => req<{ ok: boolean; amount: string }>('/faucet', { method: 'POST', body: JSON.stringify(body) }),
+  createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number; entryFee: string; ts: number; signed: string }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),
   sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
   enterTx: (id: number, body: { player: string; picks: string[]; captain: number; bench?: string }, k?: string) =>
@@ -106,3 +106,6 @@ export function countdown(ts: number) {
   const m = Math.max(0, Math.round((ts - Date.now()) / 60_000))
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
 }
+
+// Wallet-signed requests: the same text the server checks (actionMessage in server/src/app.ts).
+export const actionMessage = (action: 'create' | 'faucet', player: string, ts: number) => new TextEncoder().encode(`Ekor ${action}\nplayer:${player}\nts:${ts}`)

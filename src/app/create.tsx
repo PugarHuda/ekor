@@ -1,10 +1,11 @@
+import { getBase64Decoder } from '@solana/kit'
 import { useMutation } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWallet } from '../lib/wallet'
-import { api, FORMAT, type Format } from '../lib/api'
+import { api, FORMAT, type Format, actionMessage } from '../lib/api'
 import { Btn, C, Err, T } from '../components/ui'
 
 const FORMATS: { f: Format; what: string }[] = [
@@ -29,7 +30,7 @@ function Choice({ on, label, onPress }: { on: boolean; label: string; onPress: (
 // A league for friends: private (reached by its QR or link), its own format, timing and length.
 export default function Create() {
   const insets = useSafeAreaInsets()
-  const { account, connect } = useWallet()
+  const { account, connect, signMessages } = useWallet()
   const [name, setName] = useState('')
   const [format, setFormat] = useState<Format>('top3')
   const [start, setStart] = useState(360)
@@ -38,7 +39,9 @@ export default function Create() {
   const create = useMutation({
     mutationFn: async () => {
       const acc = account ?? (await connect())
-      return api.createLeague({ creator: acc.address, name: name.trim(), format, startsInMin: start, days, entryFee: fee })
+      const ts = Date.now()
+      const signed = getBase64Decoder().decode(await signMessages(actionMessage('create', acc.address, ts)))
+      return api.createLeague({ creator: acc.address, name: name.trim(), format, startsInMin: start, days, entryFee: fee, ts, signed })
     },
     onSuccess: (l) => router.replace(`/league/${l.id}?invite=1&k=${l.invite}`),
   })

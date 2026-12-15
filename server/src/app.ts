@@ -48,13 +48,15 @@ app.get('/leagues', async (c) => c.json(await Promise.all((await q.leagues()).fi
 let creating: Promise<unknown> = Promise.resolve()
 const FORMATS: Record<Format, { maxEntries: number }> = { top3: { maxEntries: 50 }, winner: { maxEntries: 50 }, fifty: { maxEntries: 50 }, duel: { maxEntries: 2 } }
 app.post('/leagues', async (c) => {
-  const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number; entryFee?: string }>().catch(() => ({}) as any)
+  const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number; entryFee?: string; ts?: number; signed?: string }>().catch(() => ({}) as any)
   let creator: string
   try {
     creator = address(String(b.creator))
   } catch {
     return c.json({ error: 'connect a wallet first' }, 400)
   }
+  // Signed by the creator's wallet, so nobody can use up another wallet's daily league or claim its Pro limits.
+  if (!(await signedAction('create', creator, b.ts, b.signed))) return c.json({ error: 'sign the request with your wallet' }, 401)
   const name = String(b.name ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 32)
   if (name.length < 3) return c.json({ error: 'give the league a name of at least 3 characters' }, 400)
   const format = (b.format ?? 'top3') as Format
@@ -412,6 +414,11 @@ export async function signedBy(player: string, msg: Uint8Array, payload: Uint8Ar
   for (const sig of candidates) if (await verifySignature(key, signatureBytes(sig), msg).catch(() => false)) return true
   return false
 }
+// Wallet-signed requests ("Ekor create", "Ekor faucet"): the first line names the action, so a signature for one
+// can't be replayed as another, and the time keeps it to five minutes.
+export const actionMessage = (action: string, player: string, ts: number) => new TextEncoder().encode(`Ekor ${action}\nplayer:${player}\nts:${ts}`)
+const signedAction = async (action: string, player: string, ts: unknown, signed: unknown) =>
+  Math.abs(Date.now() - Number(ts)) <= 5 * 60_000 && (await signedBy(player, actionMessage(action, player, Number(ts)), new Uint8Array(Buffer.from(String(signed ?? ''), 'base64'))).catch(() => false))
 export const chatMessage = (league: number, ts: number, text: string) => new TextEncoder().encode(`Ekor chat\nleague:${league}\nts:${ts}\n${text}`)
 app.get('/leagues/:id/chat', async (c) => c.json(await q.chat((await leagueOf(c)).id)))
 app.post('/leagues/:id/chat', async (c) => {
@@ -471,13 +478,15 @@ app.post('/leagues/:id/swap-tx', async (c) => {
 let fauceting: Promise<unknown> = Promise.resolve()
 app.post('/faucet', async (c) => {
   if (process.env.RPC_URL?.includes('mainnet')) return c.json({ error: 'devnet only' }, 404)
-  const b = await c.req.json<{ player?: string }>().catch(() => ({}) as any)
+  const b = await c.req.json<{ player?: string; ts?: number; signed?: string }>().catch(() => ({}) as any)
   let player: string
   try {
     player = address(String(b.player))
   } catch {
     return c.json({ error: 'connect a wallet first' }, 400)
   }
+  // Signed by the wallet, so nobody can use up someone else's daily top-up.
+  if (!(await signedAction('faucet', player, b.ts, b.signed))) return c.json({ error: 'sign the request with your wallet' }, 401)
   const net = netOf(c)
   // Check and claim in one queue, so parallel requests can't slip past the limits.
   const claim = async () => {
