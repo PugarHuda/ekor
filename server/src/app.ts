@@ -41,9 +41,8 @@ app.get('/leagues', async (c) => c.json(await Promise.all((await q.leagues()).fi
 
 // Anyone with a wallet can open a private league for friends. The oracle pays the rent, so creation is
 // rate-limited per creator and overall; the devnet pot is minted from the stand-in SKR mint.
-// ponytail: per-instance queue and IP counts; a creator signature and a DB-level limit if this ever leaves devnet.
+// ponytail: per-instance queue; the counts live in the database. A creator signature if this ever leaves devnet.
 let creating: Promise<unknown> = Promise.resolve()
-const createdBy = new Map<string, number[]>()
 const FORMATS: Record<Format, { maxEntries: number }> = { top3: { maxEntries: 50 }, winner: { maxEntries: 50 }, fifty: { maxEntries: 50 }, duel: { maxEntries: 2 } }
 app.post('/leagues', async (c) => {
   const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number; entryFee?: string }>().catch(() => ({}) as any)
@@ -68,9 +67,7 @@ app.post('/leagues', async (c) => {
   // One creation at a time, re-checking the limits inside, so parallel requests can't slip past them.
   const ip = c.req.header('x-real-ip') ?? 'local' // set by Vercel's edge, not by the client
   const createPrivate = async () => {
-    const mine = (createdBy.get(ip) ?? []).filter((t) => t > Date.now() - 86_400_000)
-    if (mine.length >= 3) throw new Error('three new leagues per day from one network')
-    createdBy.set(ip, [...mine, Date.now()])
+    if ((await q.hit(`create:${createHash('sha256').update(ip).digest('hex').slice(0, 16)}`, 86_400_000)) > 3) throw new Error('three new leagues per day from one network')
     const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
     if (recent.some((l) => l.creator === creator) || recent.length >= 40) throw new Error('league limit reached for today')
     // No house pot by default: a league of your own wallets must not be a way to farm it. PRIVATE_LEAGUE_POT opts in.
@@ -251,9 +248,8 @@ app.get('/leagues/:id/results', async (c) => {
 // Scans of tokens outside the draft pool share the API key with the scoring snapshots, so they get a small
 // global budget per minute and misses are remembered: a flood of scans can't starve snapshot().
 // The cap is global on purpose: it protects the snapshot budget, at the cost of one heavy scanner slowing others.
-// ponytail: per-instance counters; per-IP limits and Redis/Upstash if scans ever get busy.
+// The counters live in the database (q.hit), so every server instance shares them.
 const SCANS_PER_MIN = 30
-let scanWindow = 0, scans = 0
 const unknown = new Map<string, number>() // mint -> when CoinGecko said it has no such token
 app.get('/token/:addr', async (c) => {
   let t: string
@@ -265,9 +261,7 @@ app.get('/token/:addr', async (c) => {
   const card = (await q.leagues()).reverse().flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t) ?? null
   if (!card) {
     if (Date.now() - (unknown.get(t) ?? 0) < 3_600_000) return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
-    const minute = Math.floor(Date.now() / 60_000)
-    if (minute !== scanWindow) (scanWindow = minute), (scans = 0)
-    if (++scans > SCANS_PER_MIN) return c.json({ error: 'Too many token checks right now. Try again in a minute.' }, 429)
+    if ((await q.hit('scan', 60_000)) > SCANS_PER_MIN) return c.json({ error: 'Too many token checks right now. Try again in a minute.' }, 429)
   }
   const info = await tokenCard(t)
   if (!info.symbol && !card) {
@@ -397,7 +391,6 @@ export async function signedBy(player: string, msg: Uint8Array, payload: Uint8Ar
   return false
 }
 export const chatMessage = (league: number, ts: number, text: string) => new TextEncoder().encode(`Ekor chat\nleague:${league}\nts:${ts}\n${text}`)
-const lastSaid = new Map<string, number>()
 app.get('/leagues/:id/chat', async (c) => c.json(await q.chat((await leagueOf(c)).id)))
 app.post('/leagues/:id/chat', async (c) => {
   const l = await leagueOf(c)
@@ -406,12 +399,11 @@ app.post('/leagues/:id/chat', async (c) => {
   if (!b || !text) return c.json({ error: 'say something' }, 400)
   if (Math.abs(Date.now() - Number(b.ts)) > 5 * 60_000) return c.json({ error: 'message too old, send it again' }, 400)
   if (!(await q.entries(l.id)).some((e) => e.player === b.player)) return c.json({ error: 'only players in this league can chat' }, 403)
-  if (Date.now() - (lastSaid.get(b.player) ?? 0) < 10_000) return c.json({ error: 'one message every 10 seconds' }, 429)
   if (!(await signedBy(b.player, chatMessage(l.id, Number(b.ts), text), new Uint8Array(Buffer.from(String(b.signed), 'base64')))))
     return c.json({ error: 'signature does not match' }, 401)
   // A signed message counts once: its time must be newer than the player's last one (the unique index backs this up).
   if (Number(b.ts) <= Number(await q.lastSaidAt(l.id, b.player))) return c.json({ error: 'this message was already sent' }, 409)
-  lastSaid.set(b.player, Date.now())
+  if ((await q.hit(`chat:${b.player}`, 10_000)) > 1) return c.json({ error: 'one message every 10 seconds' }, 429)
   await q.say(l.id, b.player, text, Number(b.ts))
   return c.json({ ok: true })
 })

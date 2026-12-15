@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS badges (
   id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT NOT NULL, league_id INTEGER NOT NULL, kind TEXT NOT NULL, league_name TEXT NOT NULL,
   mint TEXT, at INTEGER NOT NULL, UNIQUE (player, league_id, kind)
 );
+CREATE TABLE IF NOT EXISTS rate (
+  key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win)
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -143,5 +146,11 @@ export const q = {
   setBadgeMint: (id: number, mint: string) => run('UPDATE badges SET mint = ? WHERE id = ?', [mint, id]),
   badge: async (id: number) => (await all<{ id: number; player: string; league_id: number; kind: string; league_name: string; mint: string | null }>('SELECT * FROM badges WHERE id = ?', [id]))[0],
   badgesOf: (player: string) => all<{ id: number; league_id: number; kind: string; league_name: string; mint: string | null }>('SELECT id, league_id, kind, league_name, mint FROM badges WHERE player = ? ORDER BY at DESC', [player]),
+  // Rate limits shared by every server instance: count one hit in the current window, atomically.
+  hit: async (key: string, windowMs: number) => {
+    const win = Math.floor(Date.now() / windowMs)
+    const r = await all<{ n: number }>('INSERT INTO rate (key, win, n) VALUES (?, ?, 1) ON CONFLICT (key, win) DO UPDATE SET n = n + 1 RETURNING n', [key, win])
+    return Number(r[0]?.n ?? 1)
+  },
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }
