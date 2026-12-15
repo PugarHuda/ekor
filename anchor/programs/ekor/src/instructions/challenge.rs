@@ -30,6 +30,7 @@ pub fn handle(ctx: Context<OpenChallenge>, reason_hash: [u8; 32]) -> Result<()> 
     let league = &ctx.accounts.league;
     let now = Clock::get()?.unix_timestamp;
     require!(league.settled_at != 0 && now < league.settled_at + league.dispute_secs, EkorError::NotInDisputeWindow);
+    require_keys_neq!(ctx.accounts.challenger.key(), league.authority, EkorError::SelfChallenge);
 
     let a = &ctx.accounts;
     let bond = CHALLENGE_BOND

@@ -13,6 +13,9 @@ pub const BENCH_SEED: &[u8] = b"bench";
 pub const PICKS: usize = 5;
 /// Bond to challenge a settlement, in whole tokens of the league mint. Refunded if the challenge is upheld.
 pub const CHALLENGE_BOND: u64 = 10;
+/// The oracle must answer a challenge within this time. After it, anyone can expire the challenge: the posted
+/// results stand and the bond goes back, so a silent oracle can't freeze the pot.
+pub const RESOLVE_SECS: i64 = 2 * 24 * 3600;
 pub const MAX_PROOF: usize = 20;
 
 /// Seeker Genesis Token collection (Token-2022 group). One SGT per Seeker device.

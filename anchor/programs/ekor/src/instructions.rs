@@ -1,6 +1,7 @@
 pub mod challenge;
 pub mod claim;
 pub mod create_league;
+pub mod expire_challenge;
 pub mod enter;
 pub mod fund;
 pub mod resolve_challenge;
@@ -10,6 +11,7 @@ pub mod settle;
 pub use challenge::*;
 pub use claim::*;
 pub use create_league::*;
+pub use expire_challenge::*;
 pub use enter::*;
 pub use fund::*;
 pub use resolve_challenge::*;

@@ -53,6 +53,11 @@ pub mod ekor {
         instructions::resolve_challenge::handle(ctx, upheld, root, results_hash)
     }
 
+    /// After the oracle's time to answer has passed, anyone can close a challenge: results stand, the bond goes back.
+    pub fn expire_challenge(ctx: Context<ExpireChallenge>) -> Result<()> {
+        instructions::expire_challenge::handle(ctx)
+    }
+
     /// One bench pick per entry, set before the league locks.
     pub fn set_bench(ctx: Context<SetBench>, token: Pubkey) -> Result<()> {
         instructions::set_bench::handle(ctx, token)

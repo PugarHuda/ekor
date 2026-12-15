@@ -42,4 +42,10 @@ pub enum EkorError {
     BenchInPicks,
     #[msg("Bond amount overflows")]
     BondOverflow,
+    #[msg("The oracle can't challenge its own results")]
+    SelfChallenge,
+    #[msg("The oracle's time to answer this challenge is over")]
+    ResolveTooLate,
+    #[msg("The oracle still has time to answer this challenge")]
+    ResolveNotDue,
 }
