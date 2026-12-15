@@ -118,7 +118,9 @@ pub struct ApplyVerifiers<'info> {
 }
 
 pub fn apply(ctx: Context<ApplyVerifiers>) -> Result<()> {
-    require!(Clock::get()?.unix_timestamp >= ctx.accounts.pending.ready_at, EkorError::TimelockActive);
+    let now = Clock::get()?.unix_timestamp;
+    require!(now >= ctx.accounts.pending.ready_at, EkorError::TimelockActive);
+    require!(now <= ctx.accounts.pending.ready_at + VERIFIER_PROPOSAL_TTL, EkorError::ProposalExpired);
     let current = ctx.accounts.verifiers.keys;
     let mut approvals: Vec<Pubkey> = Vec::new();
     for acc in ctx.remaining_accounts {
@@ -130,5 +132,18 @@ pub fn apply(ctx: Context<ApplyVerifiers>) -> Result<()> {
     let v = &mut ctx.accounts.verifiers;
     v.keys = ctx.accounts.pending.keys;
     v.threshold = ctx.accounts.pending.threshold;
+    Ok(())
+}
+
+/// The oracle withdraws a proposal it no longer wants (a stale one would otherwise block new proposals).
+#[derive(Accounts)]
+pub struct CancelVerifiers<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(mut, close = authority, seeds = [PENDING_VERIFIERS_SEED, authority.key().as_ref()], bump = pending.bump, has_one = authority)]
+    pub pending: Account<'info, PendingVerifiers>,
+}
+
+pub fn cancel(_ctx: Context<CancelVerifiers>) -> Result<()> {
     Ok(())
 }

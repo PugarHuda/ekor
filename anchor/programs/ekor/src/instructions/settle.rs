@@ -20,9 +20,10 @@ pub fn handle(ctx: Context<Settle>, root: [u8; 32], results_hash: [u8; 32]) -> R
     require!(now >= league.end_ts, EkorError::NotEnded);
     // The oracle may correct results only inside the dispute window. A correction restarts the window, so a
     // last-second change still gets a full window to be challenged, and voids attestations of the old root.
+    // Past MAX_SETTLE_DELAY refunds may have started, so no settlement (first or corrected) can be posted.
+    require!(now < league.end_ts + MAX_SETTLE_DELAY, EkorError::CorrectionTooLate);
     if league.settled_at != 0 {
         require!(now < league.settled_at + league.dispute_secs, EkorError::SettlementFinal);
-        require!(now < league.end_ts + MAX_SETTLE_DELAY, EkorError::CorrectionTooLate);
     }
     league.settled_at = now;
     league.root = root;

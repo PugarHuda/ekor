@@ -38,6 +38,16 @@ pub mod ekor {
         instructions::settle::handle(ctx, root, results_hash)
     }
 
+    /// Entry fee back to the player if the league was never settled, a week after it ended.
+    pub fn refund(ctx: Context<Refund>) -> Result<()> {
+        instructions::refund::handle(ctx)
+    }
+
+    /// Withdraw a pending verifier proposal.
+    pub fn cancel_verifiers(ctx: Context<CancelVerifiers>) -> Result<()> {
+        instructions::verifiers::cancel(ctx)
+    }
+
     /// Take Ekor's 5% of a paid league's entry fees, once, after settling and before claims open.
     pub fn take_rake(ctx: Context<TakeRake>) -> Result<()> {
         instructions::rake::handle(ctx)

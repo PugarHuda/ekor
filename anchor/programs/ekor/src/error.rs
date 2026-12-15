@@ -66,4 +66,8 @@ pub enum EkorError {
     TimelockActive,
     #[msg("Amount overflow")]
     Overflow,
+    #[msg("Refunds open only if the league was never settled, a week after it ended")]
+    NotRefundable,
+    #[msg("This verifier proposal expired; cancel it and propose again")]
+    ProposalExpired,
 }

@@ -22,6 +22,8 @@ pub const RAKE_BPS: u64 = 500;
 pub const PENDING_VERIFIERS_SEED: &[u8] = b"pending-verifiers";
 /// A new verifier set takes effect only this long after it is proposed, in public, onchain.
 pub const VERIFIER_TIMELOCK: i64 = 3 * 24 * 3600;
+/// A proposal not applied within this long after its timelock expires and can only be cancelled.
+pub const VERIFIER_PROPOSAL_TTL: i64 = 7 * 24 * 3600;
 
 pub const PICKS: usize = 5;
 /// Bond to challenge a settlement, in whole tokens of the league mint. Refunded if the challenge is upheld.
