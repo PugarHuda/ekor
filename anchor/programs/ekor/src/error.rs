@@ -50,4 +50,16 @@ pub enum EkorError {
     ResolveNotDue,
     #[msg("Too late to correct these results; they stand")]
     CorrectionTooLate,
+    #[msg("Not one of this oracle's verifiers")]
+    NotVerifier,
+    #[msg("Not enough verifiers have attested to these results")]
+    NotAttested,
+    #[msg("The verifier set is invalid")]
+    BadVerifiers,
+    #[msg("The attested root is not the posted root")]
+    RootMismatch,
+    #[msg("That token is already in the team")]
+    SwapDuplicate,
+    #[msg("Pick index out of range")]
+    BadIndex,
 }

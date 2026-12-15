@@ -43,6 +43,27 @@ pub struct Challenge {
     pub bump: u8,
 }
 
+/// Independent checkers for an oracle's results: once set, prizes pay only when `threshold` of these keys
+/// have attested to the posted root. Set once per oracle and never changed.
+#[account]
+#[derive(InitSpace)]
+pub struct Verifiers {
+    pub authority: Pubkey,
+    pub keys: [Pubkey; 3],
+    pub threshold: u8,
+    pub bump: u8,
+}
+
+/// One verifier's attestation that a league's posted root matches the published data.
+#[account]
+#[derive(InitSpace)]
+pub struct Attestation {
+    pub league: Pubkey,
+    pub verifier: Pubkey,
+    pub root: [u8; 32],
+    pub bump: u8,
+}
+
 /// An entry's bench pick: steps in for a pick that gets rugged (the oracle applies it when scoring).
 #[account]
 #[derive(InitSpace)]

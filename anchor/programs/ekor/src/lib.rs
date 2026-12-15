@@ -58,6 +58,21 @@ pub mod ekor {
         instructions::expire_challenge::handle(ctx)
     }
 
+    /// Sets an oracle's independent verifiers, once. From then on prizes need `threshold` attestations.
+    pub fn set_verifiers(ctx: Context<SetVerifiers>, keys: [Pubkey; MAX_VERIFIERS], threshold: u8) -> Result<()> {
+        instructions::verifiers::set(ctx, keys, threshold)
+    }
+
+    /// A verifier confirms that the posted root matches the published snapshots and entries.
+    pub fn attest(ctx: Context<Attest>, root: [u8; 32]) -> Result<()> {
+        instructions::verifiers::attest(ctx, root)
+    }
+
+    /// Change one pick before the league locks.
+    pub fn swap_pick(ctx: Context<SwapPick>, index: u8, token: Pubkey) -> Result<()> {
+        instructions::swap_pick::handle(ctx, index, token)
+    }
+
     /// One bench pick per entry, set before the league locks.
     pub fn set_bench(ctx: Context<SetBench>, token: Pubkey) -> Result<()> {
         instructions::set_bench::handle(ctx, token)

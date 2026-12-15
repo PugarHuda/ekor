@@ -5,7 +5,8 @@ use crate::{
     constants::*,
     error::EkorError,
     merkle,
-    state::{Challenge, Entry, League},
+    instructions::verifiers::attested,
+    state::{Challenge, Entry, League, Verifiers},
 };
 
 #[derive(Accounts)]
@@ -24,6 +25,9 @@ pub struct Claim<'info> {
     /// CHECK: the league's challenge PDA. Usually it doesn't exist; if it does, it must be resolved. Checked in `handle`.
     #[account(seeds = [CHALLENGE_SEED, league.key().as_ref()], bump)]
     pub challenge: UncheckedAccount<'info>,
+    /// CHECK: the oracle's verifier set. If it exists, `threshold` attestations (passed as remaining accounts) are required.
+    #[account(seeds = [VERIFIERS_SEED, league.authority.as_ref()], bump)]
+    pub verifiers: UncheckedAccount<'info>,
 }
 
 pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<()> {
@@ -36,6 +40,12 @@ pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<
         require_keys_eq!(*ch.owner, crate::ID, EkorError::ChallengeOpen);
         let c = Challenge::try_deserialize(&mut &ch.try_borrow_data()?[..])?;
         require!(c.resolved, EkorError::ChallengeOpen);
+    }
+    let vs = &ctx.accounts.verifiers;
+    if !vs.data_is_empty() {
+        require_keys_eq!(*vs.owner, crate::ID, EkorError::BadVerifiers);
+        let v = Verifiers::try_deserialize(&mut &vs.try_borrow_data()?[..])?;
+        require!(attested(league, &v, ctx.remaining_accounts)? >= v.threshold, EkorError::NotAttested);
     }
     require!(proof.len() <= MAX_PROOF, EkorError::ProofTooLong);
     let leaf = merkle::leaf(&ctx.accounts.entry.key().to_bytes(), amount);

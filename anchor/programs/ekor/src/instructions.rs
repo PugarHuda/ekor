@@ -7,6 +7,8 @@ pub mod fund;
 pub mod resolve_challenge;
 pub mod set_bench;
 pub mod settle;
+pub mod swap_pick;
+pub mod verifiers;
 
 pub use challenge::*;
 pub use claim::*;
@@ -17,3 +19,5 @@ pub use fund::*;
 pub use resolve_challenge::*;
 pub use set_bench::*;
 pub use settle::*;
+pub use swap_pick::*;
+pub use verifiers::*;

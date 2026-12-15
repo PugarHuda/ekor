@@ -9,6 +9,11 @@ pub const ENTRY_SEED: &[u8] = b"entry";
 pub const CHALLENGE_SEED: &[u8] = b"challenge";
 #[constant]
 pub const BENCH_SEED: &[u8] = b"bench";
+#[constant]
+pub const VERIFIERS_SEED: &[u8] = b"verifiers";
+#[constant]
+pub const ATTEST_SEED: &[u8] = b"attest";
+pub const MAX_VERIFIERS: usize = 3;
 
 pub const PICKS: usize = 5;
 /// Bond to challenge a settlement, in whole tokens of the league mint. Refunded if the challenge is upheld.
