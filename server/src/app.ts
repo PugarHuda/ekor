@@ -885,7 +885,8 @@ export async function tick() {
     // The public devnet RPC rate-limits: one league's 429 is retried and never stops the others.
     const failed: string[] = []
     for (const l of await q.leagues()) {
-      if ((await status(l)) === 'settled') continue
+      // Entries are fixed once the draft closes (settlement syncs once more itself), so only drafting leagues are read.
+      if (Date.now() > l.lock_ts + 30 * 60_000) continue
       await syncEntries(l).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => syncEntries(l))).catch((e) => failed.push(`${l.id}: ${String(e.message).slice(0, 60)}`))
     }
     if (failed.length) throw new Error(failed.join('; '))
