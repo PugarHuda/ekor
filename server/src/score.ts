@@ -44,6 +44,17 @@ export function median(obs: Obs[]): Obs {
 
 export const SPLIT = [60, 30, 10] // % of pot for places 1..3
 
+// Contest formats, as % of the pot per place. Head-to-head is a two-entry league paid like winner-takes-all;
+// 50/50 pays the top half equally (rounding dust stays in the vault).
+export function splitFor(format: string | undefined, entries: number): number[] {
+  if (format === 'winner' || format === 'duel') return [100]
+  if (format === 'fifty') {
+    const k = Math.max(1, Math.floor(entries / 2))
+    return Array(k).fill(Math.floor(100 / k))
+  }
+  return SPLIT
+}
+
 // Tied entries share the places they occupy. Integer base units; any rounding dust stays in the vault.
 export function payouts(scores: { entry: string; score: number }[], pot: bigint, split = SPLIT) {
   const ranked = [...scores].sort((a, b) => b.score - a.score || a.entry.localeCompare(b.entry))

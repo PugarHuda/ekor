@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { q, type LeagueRow } from './db.ts'
-import { median, payouts, teamScore, type Obs } from './score.ts'
+import { median, payouts, splitFor, teamScore, type Obs } from './score.ts'
 import { checkLineup, indexTeam, type Card } from './universe.ts'
 import { build, leaf } from './merkle.ts'
 import { getAddressEncoder, type Address } from '@solana/kit'
@@ -64,7 +64,8 @@ export async function results(l: LeagueRow, pot: bigint, now = Date.now(), allow
   const picked = new Set(b.rows.filter((r) => !r.invalid).flatMap((r) => r.picks)) // the Index alone never blocks a payout
   const gaps = Object.entries(b.prices).filter(([t, o]) => picked.has(t) && (!o.start.price || !o.end.price)).map(([t]) => t)
   if (!allowGaps && gaps.length) throw new Error(`no snapshots in the start or end window for ${gaps.length} token(s); not settling yet`)
-  const pay = payouts(b.rows.filter((r) => !r.invalid).map((r) => ({ entry: r.entry, score: r.score })), pot)
+  const valid = b.rows.filter((r) => !r.invalid)
+  const pay = payouts(valid.map((r) => ({ entry: r.entry, score: r.score })), pot, splitFor(l.format, valid.length))
   const winners = [...pay].map(([entry, amount]) => ({ entry, amount }))
   const tree = build(winners.map((w) => leaf(new Uint8Array(enc.encode(w.entry as Address)), w.amount)))
   const body = JSON.stringify({

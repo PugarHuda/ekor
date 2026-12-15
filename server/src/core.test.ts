@@ -42,3 +42,12 @@ test('merkle proofs verify for every leaf, odd count included', () => {
     assert.equal(verify(t.proof(0), t.root, leaf(new Uint8Array(32).fill(1), 999n)), false)
   }
 })
+
+test('contest formats split the pot', async () => {
+  const { splitFor, payouts } = await import('./score.ts')
+  assert.deepEqual(splitFor('top3', 10), [60, 30, 10])
+  assert.deepEqual(splitFor('duel', 2), [100])
+  assert.deepEqual(splitFor('fifty', 7), [33, 33, 33])
+  const pay = payouts(['a', 'b', 'c', 'd'].map((e, i) => ({ entry: e, score: 10 - i })), 1000n, splitFor('fifty', 4))
+  assert.deepEqual([...pay], [['a', 500n], ['b', 500n]])
+})

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, type Address } from '@solana/kit'
-import { q, type LeagueRow } from './db.ts'
+import { q, type Format, type LeagueRow } from './db.ts'
 import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
 import { buildUniverse, checkLineup, RULES, type Card } from './universe.ts'
 import { board, END_WINDOW, radar, results, START_WINDOW } from './league.ts'
@@ -19,7 +19,7 @@ app.onError((e, c) => {
 const status = async (l: LeagueRow, now = Date.now()) => (now < l.lock_ts ? 'open' : now < l.end_ts ? 'live' : (await q.result(l.id)) ? 'settled' : 'ended')
 const view = async (l: LeagueRow) => ({
   id: l.id, name: l.name, address: l.address, entryFee: l.entry_fee, lockTs: l.lock_ts, endTs: l.end_ts, requireSgt: !!l.require_sgt,
-  status: await status(l), entries: (await q.entries(l.id)).length,
+  status: await status(l), entries: (await q.entries(l.id)).length, format: l.format ?? 'top3', private: !!l.private,
 })
 const mustLeague = async (id: string) => {
   const l = await q.league(Number(id))
@@ -29,7 +29,55 @@ const mustLeague = async (id: string) => {
 
 app.get('/health', (c) => c.json({ ok: true, plan, oracle: chain.oracle.address }))
 app.get('/rules', (c) => c.json(RULES))
-app.get('/leagues', async (c) => c.json(await Promise.all((await q.leagues()).map(view))))
+// Public list: weekly leagues only. Player-made leagues are reached by invite (QR, link) or from your record.
+app.get('/leagues', async (c) => c.json(await Promise.all((await q.leagues()).filter((l) => !l.private).map(view))))
+
+// Anyone with a wallet can open a private league for friends. The oracle pays the rent, so creation is
+// rate-limited per creator and overall; the devnet pot is minted from the stand-in SKR mint.
+const FORMATS: Record<Format, { maxEntries: number }> = { top3: { maxEntries: 50 }, winner: { maxEntries: 50 }, fifty: { maxEntries: 50 }, duel: { maxEntries: 2 } }
+app.post('/leagues', async (c) => {
+  const b = await c.req.json<{ creator?: string; name?: string; format?: Format; startsInMin?: number; days?: number }>().catch(() => ({}) as any)
+  let creator: string
+  try {
+    creator = address(String(b.creator))
+  } catch {
+    return c.json({ error: 'connect a wallet first' }, 400)
+  }
+  const name = String(b.name ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 32)
+  if (name.length < 3) return c.json({ error: 'give the league a name of at least 3 characters' }, 400)
+  const format = (b.format ?? 'top3') as Format
+  if (!FORMATS[format]) return c.json({ error: 'unknown format' }, 400)
+  const startsInMin = Math.round(Number(b.startsInMin)), days = Math.round(Number(b.days))
+  if (!(startsInMin >= 30 && startsInMin <= 2 * 1440) || !(days >= 1 && days <= 7)) return c.json({ error: 'start within 30 min to 2 days, run 1 to 7 days' }, 400)
+  const recent = (await q.leagues()).filter((l) => l.private && l.created_at > Date.now() - 86_400_000)
+  if (recent.some((l) => l.creator === creator)) return c.json({ error: 'one new league per wallet per day' }, 429)
+  if (recent.length >= 40) return c.json({ error: 'Ekor has opened enough leagues today. Try again tomorrow.' }, 429)
+  try {
+    const l = await openLeague({ name, lockInMin: startsInMin, durationMin: days * 1440, sponsorPot: process.env.PRIVATE_LEAGUE_POT ?? '100000000', maxEntries: FORMATS[format].maxEntries, format, private: true, creator })
+    return c.json(await view(l))
+  } catch (e: any) {
+    return c.json({ error: e.message }, 503)
+  }
+})
+
+// A player's record across every league they entered: finishes, podiums, and the weekly streak.
+app.get('/players/:addr', async (c) => {
+  const player = c.req.param('addr')
+  const leagues = await q.leagues() // newest first
+  const played = []
+  for (const l of leagues) {
+    const entries = await q.entries(l.id)
+    if (!entries.some((e) => e.player === player)) continue
+    const b = await board(l)
+    const i = b.rows.findIndex((r) => r.player === player)
+    played.push({ ...(await view(l)), rank: i + 1, of: b.rows.length, score: b.rows[i].score, vsIndex: b.index ? Math.round((b.rows[i].score - b.index.score) * 10) / 10 : null })
+  }
+  const done = played.filter((p) => p.status === 'settled' || p.status === 'ended')
+  const weekly = leagues.filter((l) => !l.private && l.lock_ts <= Date.now())
+  let streak = 0 // consecutive weekly leagues entered, counting back from the latest one that has locked
+  for (const l of weekly) if (played.some((p) => p.id === l.id)) streak++; else break
+  return c.json({ player, played, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak } })
+})
 app.get('/leagues/:id', async (c) => {
   const l = (await mustLeague(c.req.param('id')))
   const pot = l.address ? (await chain.pot(address(l.address)).catch(() => 0n)).toString() : '0'
@@ -90,7 +138,8 @@ app.get('/s/:id/:entry', async (c) => {
 // Rug Radar for one league, or for the newest league when id is "latest".
 app.get('/radar/:id', async (c) => {
   const id = c.req.param('id')
-  const l = id === 'latest' ? (await q.leagues()).find((x) => x.lock_ts <= Date.now()) ?? (await q.leagues())[0] : await mustLeague(id)
+  const weekly = (await q.leagues()).filter((x) => !x.private)
+  const l = id === 'latest' ? weekly.find((x) => x.lock_ts <= Date.now()) ?? weekly[0] : await mustLeague(id)
   if (!l) return c.json({ error: 'no league yet' }, 404)
   return c.json(await radar(l))
 })
@@ -190,7 +239,7 @@ const bearer = (secret: string | undefined) => async (c: any, next: () => Promis
 app.use('/admin/*', bearer(process.env.ADMIN_TOKEN))
 // Serverless has no timers: GitHub Actions calls this every 5 minutes.
 app.post('/cron', bearer(process.env.CRON_SECRET), async (c) => c.json(await tick()))
-type NewLeague = { name: string; lockInMin: number; durationMin: number; entryFee?: string; requireSgt?: boolean; maxEntries?: number; sponsorPot?: string }
+type NewLeague = { name: string; lockInMin: number; durationMin: number; entryFee?: string; requireSgt?: boolean; maxEntries?: number; sponsorPot?: string; format?: Format; private?: boolean; creator?: string }
 
 export async function openLeague(b: NewLeague) {
   const universe = buildUniverse(await solanaPools())
@@ -209,7 +258,7 @@ export async function openLeague(b: NewLeague) {
     id: BigInt(id), mint, entryFee: BigInt(b.entryFee ?? '0'), lockTs, endTs, disputeSecs: Number(process.env.DISPUTE_SECS ?? 600),
     maxEntries: b.maxEntries ?? 200, requireSgt: !!b.requireSgt,
   })
-  await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now })
+  await q.addLeague({ id, name: b.name, address: league, entry_fee: b.entryFee ?? '0', lock_ts: lockTs, end_ts: endTs, require_sgt: b.requireSgt ? 1 : 0, universe: JSON.stringify(universe), created_at: now, format: b.format ?? 'top3', private: b.private ? 1 : 0, creator: b.creator ?? null })
   if (b.sponsorPot) await chain.fundLeague(league, BigInt(b.sponsorPot))
   await snapshot()
   return (await q.league(id))!
@@ -230,8 +279,9 @@ async function rollover() {
   const pot = process.env.AUTO_LEAGUE_POT
   if (!pot) return
   const leagues = await q.leagues()
-  if (leagues.some((l) => l.lock_ts > Date.now() + 3_600_000)) return
-  await openLeague({ name: `Weekly League #${leagues.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot })
+  const weekly = leagues.filter((l) => !l.private)
+  if (weekly.some((l) => l.lock_ts > Date.now() + 3_600_000)) return
+  await openLeague({ name: `Weekly League #${weekly.length + 1}`, lockInMin: 24 * 60, durationMin: 7 * 24 * 60, sponsorPot: pot })
 }
 
 // --- jobs ---
