@@ -103,7 +103,7 @@ const PATTERNS: [RegExp, string][] = [
 
 export function translate(s: string, lang: Lang) {
   if (lang === 'en') return s
-  if (ID[s]) return ID[s]
+  if (Object.prototype.hasOwnProperty.call(ID, s)) return ID[s] // own keys only: user text like 'constructor' stays text
   for (const [re, to] of PATTERNS) if (re.test(s)) return s.replace(re, to)
   return s
 }

@@ -81,7 +81,7 @@ function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; b
             <TokenLogo uri={c.image} symbol={c.symbol} color={TIER[c.tier].color} />
           </View>
           <View style={{ flex: 1 }}>
-            <T f="display" style={{ fontSize: 24, lineHeight: 27 }} numberOfLines={1}>{c.symbol}</T>
+            <T raw f="display" style={{ fontSize: 24, lineHeight: 27 }} numberOfLines={1}>{c.symbol}</T>
             <View style={{ flexDirection: 'row', columnGap: 10 }}>
               <TierTag tier={c.tier} />
               {benched ? <T f="bold" style={{ fontSize: 14, color: C.silk }}>On the bench</T> : <T style={{ fontSize: 14, color: C.dim }}>{age(c.ageDays)}</T>}

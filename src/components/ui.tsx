@@ -26,12 +26,13 @@ const FONT = {
 }
 export type Face = keyof typeof FONT
 
-export function T({ f = 'body', style, children, ...p }: TextProps & { f?: Face }) {
+// raw: text written by people (chat, league names, token symbols) is never translated.
+export function T({ f = 'body', style, children, raw, ...p }: TextProps & { f?: Face; raw?: boolean }) {
   const { lang } = useLang() // whole-string translation for Bahasa Indonesia (src/lib/i18n.tsx)
   // Large system font sizes still apply, capped so condensed layouts don't break.
   return (
     <Text maxFontSizeMultiplier={1.3} {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]}>
-      {typeof children === 'string' ? translate(children, lang) : children}
+      {typeof children === 'string' && !raw ? translate(children, lang) : children}
     </Text>
   )
 }

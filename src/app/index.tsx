@@ -29,7 +29,7 @@ function Ticket({ l }: { l: League }) {
         <T f="bold" style={[ink, { fontSize: 15 }]}>{STATUS[l.status]}</T>
         <T f="bold" style={[ink, { fontSize: 15 }]}>{l.entryFee === '0' ? 'Free entry, devnet' : `Entry ${skr(l.entryFee)} devnet SKR`}</T>
       </View>
-      <T f="black" style={[ink, { fontSize: 44, lineHeight: 48, marginTop: 6 }]}>{l.name}</T>
+      <T raw f="black" style={[ink, { fontSize: 44, lineHeight: 48, marginTop: 6 }]}>{l.name}</T>
       <T f="semi" style={[ink, { fontSize: 17, marginTop: 2 }]}>
         The top three split the pot 60/30/10{l.requireSgt ? '. Seeker owners only' : ''}
       </T>
@@ -51,7 +51,7 @@ function Row({ l, k }: { l: League; k?: string }) {
       style={({ pressed }) => ({ paddingVertical: 14, borderTopWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <T f="display" style={{ fontSize: 24 }}>{l.name}</T>
+        <T raw f="display" style={{ fontSize: 24 }}>{l.name}</T>
         <T f="semi" style={{ fontSize: 15, color: C.dim }}>{players(l.entries)}</T>
       </View>
       <T style={{ fontSize: 15, color: C.dim, marginTop: 2 }}>{timing(l)}{l.private ? `, ${FORMAT[l.format].label.toLowerCase()} with friends` : ''}</T>
