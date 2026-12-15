@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS tg_codes (
 CREATE TABLE IF NOT EXISTS tg_chats (
   chat TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS badges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT NOT NULL, league_id INTEGER NOT NULL, kind TEXT NOT NULL, league_name TEXT NOT NULL,
+  mint TEXT, at INTEGER NOT NULL, UNIQUE (player, league_id, kind)
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -131,5 +135,13 @@ export const q = {
   tgLink: (chat: string, player: string) => run('INSERT OR REPLACE INTO tg_chats (chat, player, at) VALUES (?, ?, ?)', [chat, player, Date.now()]),
   tgUnlink: (chat: string) => run('DELETE FROM tg_chats WHERE chat = ?', [chat]),
   tgChats: () => all<{ chat: string; player: string }>('SELECT chat, player FROM tg_chats'),
+  // A badge row is claimed before its NFT is minted (unique per player, league and kind), so it mints once.
+  claimBadge: async (player: string, league: number, kind: string, leagueName: string) => {
+    await run('INSERT OR IGNORE INTO badges (player, league_id, kind, league_name, at) VALUES (?, ?, ?, ?, ?)', [player, league, kind, leagueName, Date.now()])
+    return (await all<{ id: number; mint: string | null }>('SELECT id, mint FROM badges WHERE player = ? AND league_id = ? AND kind = ?', [player, league, kind]))[0]
+  },
+  setBadgeMint: (id: number, mint: string) => run('UPDATE badges SET mint = ? WHERE id = ?', [mint, id]),
+  badge: async (id: number) => (await all<{ id: number; player: string; league_id: number; kind: string; league_name: string; mint: string | null }>('SELECT * FROM badges WHERE id = ?', [id]))[0],
+  badgesOf: (player: string) => all<{ id: number; league_id: number; kind: string; league_name: string; mint: string | null }>('SELECT id, league_id, kind, league_name, mint FROM badges WHERE player = ? ORDER BY at DESC', [player]),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

@@ -28,7 +28,8 @@ export const FORMAT: Record<Format, { label: string; pays: string }> = {
   duel: { label: 'Head-to-head', pays: 'one on one, winner takes all' },
 }
 export type Played = League & { rank: number; of: number; score: number; vsIndex: number | null }
-export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number }; badges: string[] }
+export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number }; badges: string[]
+  nfts: { kind: string; title: string; league: string; mint: string }[] }
 // dispute: once settled, when results become final and whether someone has challenged them.
 export type LeagueDetail = League & { pot: string; universe: Card[]; dispute: { until: number; challenge: { challenger: string; openedAt: number; resolved: boolean } | null } | null }
 export type TokenScore = { token: string; symbol: string; total: number; ret: number; kept: number }

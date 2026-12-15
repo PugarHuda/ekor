@@ -17,6 +17,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@solana-program/system": "^0.16.0",
     "@solana-program/token": "^0.18.0",
+    "@solana-program/token-2022": "^0.20.2",
     "@solana/kit": "^8.4.0",
     "@vercel/schedules": "^0.0.4",
     "hono": "^4.10.0",

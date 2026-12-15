@@ -7,7 +7,8 @@ import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from '
 import { buildUniverse, checkBench, checkLineup, randomTeam, RULES, type Card } from './universe.ts'
 import { board, END_WINDOW, history, radar, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
-import { cardPng, type CardData } from './card.ts'
+import { badgePng, cardPng, type CardData } from './card.ts'
+import { BADGE, mintBadge, type BadgeKind } from './badges.ts'
 import { pushEnabled, sendPush } from './push.ts'
 import { BOT, telegramEnabled, tgSend } from './telegram.ts'
 
@@ -106,7 +107,8 @@ app.get('/players/:addr', async (c) => {
     done.some((p) => p.rugs === 0) && 'Rug dodger',
     streak >= 3 && `${streak}-week streak`,
   ].filter(Boolean)
-  return c.json({ player, played, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak }, badges })
+  const nfts = (await q.badgesOf(player)).filter((x) => x.mint).map((x) => ({ kind: x.kind, title: BADGE[x.kind as BadgeKind].title, league: x.league_name, mint: x.mint }))
+  return c.json({ player, played, nfts, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak }, badges })
 })
 app.get('/leagues/:id', async (c) => {
   const l = (await leagueOf(c))
@@ -168,6 +170,10 @@ app.get('/s/:id/:entry', async (c) => {
 <title>${esc(title)}</title>
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(d.sub)}"><meta property="og:image" content="${img}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
+<meta property="fc:frame" content="vNext"><meta property="fc:frame:image" content="${img}"><meta property="fc:frame:image:aspect_ratio" content="1.91:1">
+<meta property="fc:frame:button:1" content="Open the league"><meta property="fc:frame:button:1:action" content="link"><meta property="fc:frame:button:1:target" content="${base}/s/${id}/${entry}${q_}">
+<meta property="fc:frame:button:2" content="Get Ekor for Android"><meta property="fc:frame:button:2:action" content="link"><meta property="fc:frame:button:2:target" content="https://github.com/PugarHuda/ekor/releases/latest">
+<meta name="fc:miniapp" content='${JSON.stringify({ version: '1', imageUrl: img, button: { title: 'See the team', action: { type: 'launch_miniapp', name: 'Ekor', url: `${base}/s/${id}/${entry}${q_}` } } })}'>
 <style>body{margin:0;background:#0F3D2E;color:#F1EEDF;font:18px system-ui;display:grid;place-items:center;min-height:100vh}main{max-width:640px;padding:24px}img{width:100%;border-radius:8px}a{color:#FFCC33;font-weight:700}</style></head>
 <body><main><img src="${img}" alt="${esc(title)}"><p>${esc(d.sub)}</p>
 <p><a href="ekor://league/${id}${q_}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
@@ -205,6 +211,20 @@ app.get('/survivors', async (c) => {
   }
   const list = [...by.values()].map((s) => ({ ...s, kept: Math.round(s.kept / s.leagues) })).sort((a, b) => b.survived - a.survived || b.kept - a.kept)
   return c.json(list.slice(0, 15))
+})
+
+// Badge NFT metadata (the uri stored onchain) and its picture.
+const API_ORIGIN = process.env.PUBLIC_API_URL ?? 'https://ekor-api.vercel.app'
+app.get('/badges/:file', async (c) => {
+  const [id, ext] = c.req.param('file').split('.')
+  const b = await q.badge(Number(id))
+  if (!b) return c.json({ error: 'no such badge' }, 404)
+  const k = BADGE[b.kind as BadgeKind]
+  if (ext === 'png') return c.body(new Uint8Array(badgePng(k.title, b.league_name, k.line)), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' })
+  return c.json({
+    name: `Ekor ${k.title}`, symbol: 'EKOR', description: `${k.line} in ${b.league_name}, a weekly fantasy league for long-tail Solana tokens. Powered by CoinGecko API.`,
+    image: `${API_ORIGIN}/badges/${b.id}.png`, attributes: [{ trait_type: 'Badge', value: k.title }, { trait_type: 'League', value: b.league_name }],
+  })
 })
 
 // Rug Radar for one league, or for the newest league when id is "latest".
@@ -581,6 +601,7 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
   await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
   // The oracle is one of the verifiers; the independent CI verifier (and the admin key if needed) add theirs.
   await chain.attest(address(l.address!)).catch((e) => console.error(`league ${l.id} not attested: ${e.message}`))
+  await awardBadges(l).catch((e) => console.error(`league ${l.id} badges: ${e.message}`))
   console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
 }
 
@@ -626,6 +647,24 @@ async function expireDue() {
     const ch = await chain.challengeOf(address(l.address))
     if (ch && !ch.resolved && Date.now() >= ch.openedAt + 2 * 86_400_000)
       await chain.expireChallenge(address(l.address)).catch((e) => console.error(`league ${l.id} challenge not expired: ${e.message}`))
+  }
+}
+
+// Badges for a settled league: Winner, Podium (top three) and Beat the Index, each a 1-of-1 NFT, at most 20 per league.
+async function awardBadges(l: LeagueRow) {
+  const b = await board(l, l.end_ts)
+  const valid = b.rows.filter((r) => !r.invalid)
+  const earned: [string, BadgeKind][] = []
+  valid.forEach((r, i) => {
+    if (i === 0) earned.push([r.player, 'winner'])
+    if (i < 3) earned.push([r.player, 'podium'])
+    if (b.index && r.score > b.index.score) earned.push([r.player, 'index'])
+  })
+  const name = l.private ? 'a private league' : l.name
+  for (const [player, kind] of earned.slice(0, 20)) {
+    const row = await q.claimBadge(player, l.id, kind, name)
+    if (row.mint) continue
+    await q.setBadgeMint(row.id, await mintBadge(address(player), `Ekor ${BADGE[kind].title}`, `${API_ORIGIN}/badges/${row.id}.json`))
   }
 }
 

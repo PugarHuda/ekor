@@ -40,5 +40,15 @@ ${rows}
 </svg>`
 }
 
+// A badge picture: square, the badge title in silk on turf, with the league it was earned in.
+export const badgePng = (title: string, league: string, line: string) =>
+  new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+<rect width="800" height="800" fill="${C.turf}"/><rect x="40" y="40" width="720" height="720" rx="24" fill="none" stroke="${C.silk}" stroke-width="10"/>
+<text x="400" y="200" text-anchor="middle" font-family="Big Shoulders Display" font-weight="900" font-size="110" fill="${C.chalk}">ekor</text>
+${wrap(title, 12).map((t, k) => `<text x="400" y="${380 + k * 120}" text-anchor="middle" font-family="Big Shoulders Display" font-weight="900" font-size="130" fill="${C.silk}">${esc(t)}</text>`).join('')}
+<text x="400" y="640" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="700" font-size="40" fill="${C.chalk}">${esc(league)}</text>
+<text x="400" y="695" text-anchor="middle" font-family="Barlow Semi Condensed" font-weight="600" font-size="32" fill="${C.dim}">${esc(line)}</text>
+</svg>`, { font: { fontFiles: FONTS, loadSystemFonts: false, defaultFontFamily: 'Barlow Semi Condensed' } }).render().asPng()
+
 export const cardPng = (d: CardData) =>
   new Resvg(cardSvg(d), { font: { fontFiles: FONTS, loadSystemFonts: false, defaultFontFamily: 'Barlow Semi Condensed' } }).render().asPng()
