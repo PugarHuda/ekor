@@ -9,6 +9,7 @@ import { board, END_WINDOW, history, radar, results, START_WINDOW } from './leag
 import * as chain from './chain.ts'
 import { cardPng, type CardData } from './card.ts'
 import { pushEnabled, sendPush } from './push.ts'
+import { BOT, telegramEnabled, tgSend } from './telegram.ts'
 
 export const app = new Hono()
 app.use('*', cors())
@@ -428,6 +429,7 @@ app.post('/leagues/:id/swap-tx', async (c) => {
 
 // Devnet faucet for the stand-in SKR, so leagues with entry fees can be played: 100 SKR, once a day per wallet,
 // at most 300 a day in total (each new token account costs the oracle a little rent).
+let fauceting: Promise<unknown> = Promise.resolve()
 app.post('/faucet', async (c) => {
   if (process.env.RPC_URL?.includes('mainnet')) return c.json({ error: 'devnet only' }, 404)
   const b = await c.req.json<{ player?: string }>().catch(() => ({}) as any)
@@ -437,12 +439,57 @@ app.post('/faucet', async (c) => {
   } catch {
     return c.json({ error: 'connect a wallet first' }, 400)
   }
-  const day = Date.now() - 86_400_000
-  if (await q.faucetSince(day, player)) return c.json({ error: 'one top-up per day' }, 429)
-  if ((await q.faucetSince(day)) >= 300) return c.json({ error: 'the faucet is empty for today' }, 429)
-  await q.faucet(player)
+  // Check and claim in one queue, so parallel requests can't slip past the limits.
+  const claim = async () => {
+    const day = Date.now() - 86_400_000
+    if (await q.faucetSince(day, player)) return 'one top-up per day'
+    if ((await q.faucetSince(day)) >= 300) return 'the faucet is empty for today'
+    await q.faucet(player)
+    return null
+  }
+  const refused = await (fauceting = fauceting.catch(() => null).then(claim))
+  if (refused) return c.json({ error: refused }, 429)
   await chain.mintDemo(address(process.env.MINT!), address(player), 100_000_000n)
   return c.json({ ok: true, amount: '100000000' })
+})
+
+// Telegram: a signed request returns a one-time link to the bot; the webhook (secret path) ties the chat to the wallet.
+app.post('/telegram/link', async (c) => {
+  if (!telegramEnabled) return c.json({ error: 'Telegram alerts are not set up' }, 503)
+  const b = await c.req.json<{ player?: string; ts?: number; signed?: string }>().catch(() => ({}) as any)
+  let player: string
+  try {
+    player = address(String(b.player))
+  } catch {
+    return c.json({ error: 'bad player' }, 400)
+  }
+  if (Math.abs(Date.now() - Number(b.ts)) > 5 * 60_000) return c.json({ error: 'request too old, try again' }, 400)
+  const msg = new TextEncoder().encode(`Ekor telegram\nplayer:${player}\nts:${Number(b.ts)}`)
+  if (!(await signedBy(player, msg, new Uint8Array(Buffer.from(String(b.signed ?? ''), 'base64'))))) return c.json({ error: 'signature does not match' }, 401)
+  const code = randomBytes(12).toString('base64url')
+  await q.tgCode(code, player)
+  return c.json({ url: `https://t.me/${BOT}?start=${code}` })
+})
+app.post('/telegram/webhook/:secret', async (c) => {
+  const want = Buffer.from(process.env.TELEGRAM_WEBHOOK_SECRET ?? '')
+  const got = Buffer.from(c.req.param('secret'))
+  if (!want.length || got.length !== want.length || !timingSafeEqual(got, want)) return c.json({ ok: false }, 404)
+  const u = await c.req.json<any>().catch(() => null)
+  const chat = u?.message?.chat?.id, text = String(u?.message?.text ?? '')
+  if (!chat) return c.json({ ok: true })
+  const [cmd, arg] = text.trim().split(/\s+/)
+  if (cmd === '/start' && arg) {
+    const player = await q.tgUseCode(arg)
+    if (!player) await tgSend(chat, 'That link has expired. Open Ekor and tap "Get alerts on Telegram" again.')
+    else {
+      await q.tgLink(String(chat), player)
+      await tgSend(chat, `Linked to ${player.slice(0, 4)}…${player.slice(-4)}. You'll get Ekor rug, rank and settle alerts here. Send /stop to turn them off.`)
+    }
+  } else if (cmd === '/stop') {
+    await q.tgUnlink(String(chat))
+    await tgSend(chat, 'Alerts are off for this chat.')
+  } else await tgSend(chat, 'Ekor sends your league alerts here. Link a wallet from the app: Get alerts on Telegram.')
+  return c.json({ ok: true })
 })
 
 // Called by the app right after a successful enter, so the board updates before the next sync.
@@ -539,14 +586,17 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
 
 // Push alerts for players with a registered device: a pick losing half its liquidity, a new rank, a settled league.
 async function pushAlerts() {
-  if (!pushEnabled) return
-  const tokens = await q.pushTokens()
-  if (!tokens.length) return
+  const tokens = pushEnabled ? await q.pushTokens() : []
+  const chats = telegramEnabled ? await q.tgChats() : []
+  if (!tokens.length && !chats.length) return
   const byPlayer = new Map<string, string[]>()
   for (const t of tokens) byPlayer.set(t.player, [...(byPlayer.get(t.player) ?? []), t.token])
+  const chatsOf = new Map<string, string[]>()
+  for (const t of chats) chatsOf.set(t.player, [...(chatsOf.get(t.player) ?? []), t.chat])
   const send = async (player: string, title: string, body: string, league: number) => {
     for (const token of byPlayer.get(player) ?? [])
       if (!(await sendPush(token, title, body, { league: String(league) }).catch(() => true))) await q.dropPushToken(token)
+    for (const chat of chatsOf.get(player) ?? []) await tgSend(chat, `${title}\n${body}`).catch(() => false)
   }
   for (const l of await q.leagues()) {
     const st = await status(l)
@@ -555,7 +605,7 @@ async function pushAlerts() {
     // Registration isn't signed, so a private league is never named in a push.
     const name = l.private ? 'your private league' : l.name
     for (const [i, r] of b.rows.entries()) {
-      if (!byPlayer.has(r.player)) continue
+      if (!byPlayer.has(r.player) && !chatsOf.has(r.player)) continue
       if (st === 'live') {
         for (const t of r.tokens.filter((t: { kept: number }) => t.kept < 50))
           if (await q.pushOnce(r.player, l.id, `drain:${t.token}`))

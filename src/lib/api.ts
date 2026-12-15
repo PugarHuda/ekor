@@ -71,6 +71,7 @@ export const api = {
   radar: (id: number | 'latest' = 'latest') => req<Radar>(`/radar/${id}`),
   survivors: () => req<{ token: string; symbol: string; image: string | null; tier: Tier; leagues: number; survived: number; kept: number }[]>('/survivors'),
   player: (addr: string) => req<Profile>(`/players/${addr}`),
+  telegramLink: (body: { player: string; ts: number; signed: string }) => req<{ url: string }>('/telegram/link', { method: 'POST', body: JSON.stringify(body) }),
   faucet: (player: string) => req<{ ok: boolean; amount: string }>('/faucet', { method: 'POST', body: JSON.stringify({ player }) }),
   createLeague: (body: { creator: string; name: string; format: Format; startsInMin: number; days: number; entryFee: string }) =>
     req<League & { invite: string }>('/leagues', { method: 'POST', body: JSON.stringify(body) }),

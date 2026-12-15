@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS push_sent (
 CREATE TABLE IF NOT EXISTS faucet (
   player TEXT NOT NULL, at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tg_codes (
+  code TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_chats (
+  chat TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -115,5 +121,15 @@ export const q = {
   },
   faucetSince: async (since: number, player?: string) => Number((await all<{ n: number }>(`SELECT COUNT(*) AS n FROM faucet WHERE at > ?${player ? ' AND player = ?' : ''}`, player ? [since, player] : [since]))[0]?.n ?? 0),
   faucet: (player: string) => run('INSERT INTO faucet (player, at) VALUES (?, ?)', [player, Date.now()]),
+  tgCode: (code: string, player: string) => run('INSERT INTO tg_codes (code, player, at) VALUES (?, ?, ?)', [code, player, Date.now()]),
+  // One-time: a code is deleted when used, and expires after 15 minutes.
+  tgUseCode: async (code: string) => {
+    const r = (await all<{ player: string; at: number }>('SELECT player, at FROM tg_codes WHERE code = ?', [code]))[0]
+    await run('DELETE FROM tg_codes WHERE code = ?', [code])
+    return r && Date.now() - r.at < 15 * 60_000 ? r.player : null
+  },
+  tgLink: (chat: string, player: string) => run('INSERT OR REPLACE INTO tg_chats (chat, player, at) VALUES (?, ?, ?)', [chat, player, Date.now()]),
+  tgUnlink: (chat: string) => run('DELETE FROM tg_chats WHERE chat = ?', [chat]),
+  tgChats: () => all<{ chat: string; player: string }>('SELECT chat, player FROM tg_chats'),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

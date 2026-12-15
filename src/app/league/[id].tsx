@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
+import { Linking, Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
@@ -91,6 +91,26 @@ function LateSwap({ l, row, k, onDone }: { l: LeagueDetail; row: Row; k?: string
           <Err e={go.error} />
         </View>
       ) : null}
+    </View>
+  )
+}
+
+// Leagues with an entry fee: the fee is paid in (devnet) SKR from the player's wallet. The faucet tops it up.
+function EntryFee({ fee }: { fee: string }) {
+  const { account, connect } = useMobileWallet()
+  const go = useMutation({ mutationFn: async () => api.faucet((account ?? (await connect())).address) })
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.deep, borderRadius: 10, padding: 12, marginBottom: 14 }}>
+      <View style={{ flex: 1 }}>
+        <T f="bold" style={{ fontSize: 16 }}>Entry {skr(fee)} devnet SKR</T>
+        <T style={{ fontSize: 14, color: C.dim }}>{go.isSuccess ? '100 devnet SKR are in your wallet.' : 'The entry fees are the pot.'}</T>
+        <Err e={go.error} />
+      </View>
+      {go.isSuccess ? null : (
+        <Pressable onPress={() => go.mutate()} disabled={go.isPending} accessibilityRole="button" hitSlop={8}>
+          <T f="bold" style={{ fontSize: 16, color: C.silk }}>{go.isPending ? 'Sending…' : 'Get 100 SKR'}</T>
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -276,7 +296,28 @@ function PushOptIn({ me }: { me: string }) {
   const { signMessages } = useMobileWallet()
   const on = useQuery({ queryKey: ['push', me], queryFn: () => pushActive(me) })
   const go = useMutation({ mutationFn: () => registerPush(me, signMessages), onSuccess: () => void on.refetch() })
-  if (on.data) return <T f="semi" style={{ fontSize: 15, color: C.dim, marginBottom: 12 }}>Push alerts are on for this phone.</T>
+  // Telegram: the wallet signs a one-time link, then the bot chat opens.
+  const tg = useMutation({
+    mutationFn: async () => {
+      const ts = Date.now()
+      const signed = await signMessages(new TextEncoder().encode(`Ekor telegram\nplayer:${me}\nts:${ts}`))
+      const { url } = await api.telegramLink({ player: me, ts, signed: getBase64Decoder().decode(signed) })
+      await Linking.openURL(url)
+    },
+  })
+  const telegram = (
+    <Pressable onPress={() => tg.mutate()} disabled={tg.isPending} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+      <T f="bold" style={{ fontSize: 16, color: C.silk }}>{tg.isPending ? 'Waiting for your wallet…' : 'Get alerts on Telegram'}</T>
+      <Err e={tg.error} />
+    </Pressable>
+  )
+  if (on.data)
+    return (
+      <View style={{ marginBottom: 12 }}>
+        <T f="semi" style={{ fontSize: 15, color: C.dim }}>Push alerts are on for this phone.</T>
+        {telegram}
+      </View>
+    )
   return (
     <View style={{ marginBottom: 14 }}>
       <Pressable onPress={() => go.mutate()} disabled={go.isPending} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
@@ -284,6 +325,7 @@ function PushOptIn({ me }: { me: string }) {
       </Pressable>
       <T style={{ fontSize: 13, color: C.mute }}>Your wallet signs once, so only you can turn alerts on for your team.</T>
       <Err e={go.error} />
+      {telegram}
     </View>
   )
 }
@@ -378,7 +420,10 @@ export default function LeagueScreen() {
           ) : null}
 
           {drafting ? (
-            <DraftList d={draft} />
+            <>
+              {l.entryFee !== '0' ? <EntryFee fee={l.entryFee} /> : null}
+              <DraftList d={draft} />
+            </>
           ) : (
             <>
               {status === 'open' ? (
