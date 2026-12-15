@@ -1,0 +1,28 @@
+# Independent verifier: recomputes every settled league from the chain and the public snapshots, and attests
+# onchain when the oracle's posted root matches. Prizes pay only with 2 of 3 attestations (oracle, this job,
+# an offline admin key). Its own key is VERIFIER_KEYPAIR; it never sees the oracle's key.
+name: verify
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: cd server && npx -y pnpm@11 install --frozen-lockfile --ignore-workspace --config.strict-dep-builds=false
+      - name: Recompute and attest
+        env:
+          VERIFIER_KEYPAIR: ${{ secrets.VERIFIER_KEYPAIR }}
+          ORACLE: 4cRWXbcXbskE7RjGyVrY2a8tb5D7FVbFW4taVe1Ts4nm
+        run: |
+          cd server
+          npx esbuild scripts/verify.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/verify.mjs --log-level=warning
+          node scripts/verify.mjs

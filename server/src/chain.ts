@@ -4,7 +4,7 @@ import {
   createTransactionMessage, generateKeyPairSigner, getAddressEncoder, getBase58Decoder, getBase64EncodedWireTransaction,
   getProgramDerivedAddress, getSignatureFromTransaction, getU64Encoder, partiallySignTransaction, pipe,
   setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash, signTransactionMessageWithSigners,
-  type Address, type Base58EncodedBytes, type Instruction,
+  type Address, type Base58EncodedBytes, type Instruction, AccountRole, getI64Encoder, type TransactionSigner,
 } from '@solana/kit'
 import { getCreateAccountInstruction } from '@solana-program/system'
 import {
@@ -15,7 +15,7 @@ import {
   EKOR_PROGRAM_ADDRESS, fetchEntry, fetchLeague, fetchMaybeChallenge, findChallengePda, findEntryPda, getBenchDecoder, getBenchSize,
   getOpenChallengeInstructionAsync, getClaimInstructionAsync, getCreateLeagueInstructionAsync, getEntryDecoder, getEntrySize,
   getEnterInstructionAsync, getExpireChallengeInstruction, getFundInstruction, getResolveChallengeInstruction, getSetBenchInstructionAsync,
-  getSettleInstruction,
+  getSettleInstruction, getAttestInstruction, getSetVerifiersInstructionAsync, getSwapPickInstructionAsync, fetchMaybeVerifiers, findVerifiersPda,
 } from '../../anchor/src/client/js/generated/index.ts'
 
 export const rpc = createSolanaRpc(process.env.RPC_URL ?? 'https://api.devnet.solana.com')
@@ -27,11 +27,14 @@ const keyBytes = () => {
 }
 export const oracle = await createKeyPairSignerFromBytes(keyBytes())
 
-async function send(ixs: Instruction[]) {
+const send = (ixs: Instruction[]) => sendAs(oracle, ixs)
+
+// Signs with `payer` (and any signers in the instructions), sends, and waits for confirmation.
+export async function sendAs(payer: TransactionSigner, ixs: Instruction[]) {
   const { value: bh } = await rpc.getLatestBlockhash().send()
   const tx = await pipe(
     createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayerSigner(oracle, m),
+    (m) => setTransactionMessageFeePayerSigner(payer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(bh, m),
     (m) => appendTransactionMessageInstructions(ixs, m),
     (m) => signTransactionMessageWithSigners(m),
@@ -162,7 +165,7 @@ export async function claimTx(league: Address, entry: Address, player: Address, 
   const playerToken = await ata(player, l.data.mint)
   return sponsored([
     getCreateAssociatedTokenIdempotentInstruction({ payer: oracle, owner: player, mint: l.data.mint, ata: playerToken }),
-    await getClaimInstructionAsync({ player: createNoopSigner(player), league, entry, mint: l.data.mint, playerToken, vault: l.data.vault, amount, proof }),
+    withAttestations(await getClaimInstructionAsync({ player: createNoopSigner(player), league, entry, mint: l.data.mint, playerToken, vault: l.data.vault, verifiers: (await findVerifiersPda({ authority: l.data.authority }))[0], amount, proof }), await attestationsOf(league)),
   ])
 }
 
@@ -205,6 +208,39 @@ export async function expireChallenge(league: Address) {
     getExpireChallengeInstruction({ league, challenge, rentTo: oracle.address, mint: l.data.mint, challengerToken, vault: l.data.vault }),
   ])
 }
+
+// Verifiers: independent keys that must attest to a posted root before prizes pay (threshold of them).
+export const verifiersOf = async () => {
+  const v = await fetchMaybeVerifiers(rpc, (await findVerifiersPda({ authority: oracle.address }))[0])
+  return v.exists ? { keys: v.data.keys.map(String), threshold: v.data.threshold, since: Number(v.data.since) * 1000 } : null
+}
+export const setVerifiers = async (keys: Address[], threshold: number) => send([await getSetVerifiersInstructionAsync({ authority: oracle, keys, threshold })])
+
+// The attestation PDA: one per league, verifier, root and settlement (settled_at, little-endian i64).
+export const attestationPda = async (league: Address, verifier: Address, root: Uint8Array, settledAt: bigint) =>
+  (await getProgramDerivedAddress({ programAddress: EKOR_PROGRAM_ADDRESS, seeds: ['attest', enc.encode(league), enc.encode(verifier), root, getI64Encoder().encode(settledAt)] }))[0]
+
+// Every verifier's attestation PDA for the league's current settlement; the program skips ones that don't exist.
+async function attestationsOf(league: Address) {
+  const v = await verifiersOf()
+  if (!v) return []
+  const l = await fetchLeague(rpc, league)
+  return Promise.all(v.keys.map((k) => attestationPda(league, address(k), new Uint8Array(l.data.root), l.data.settledAt)))
+}
+const withAttestations = (ix: Instruction, extra: Address[]): Instruction => ({ ...ix, accounts: [...(ix.accounts ?? []), ...extra.map((a) => ({ address: a, role: AccountRole.READONLY }))] })
+
+// A verifier attests that the league's posted root is right. `by` pays for the attestation account.
+export async function attest(league: Address, by: TransactionSigner = oracle) {
+  const l = await fetchLeague(rpc, league)
+  const root = new Uint8Array(l.data.root)
+  const attestation = await attestationPda(league, by.address, root, l.data.settledAt)
+  if (await accountExists(attestation)) return null
+  const [verifiers] = await findVerifiersPda({ authority: l.data.authority })
+  return sendAs(by, [getAttestInstruction({ verifier: by, league, verifiers, attestation, root })])
+}
+
+export const swapTx = async (league: Address, entry: Address, player: Address, index: number, token: Address) =>
+  sponsored([await getSwapPickInstructionAsync({ player: createNoopSigner(player), league, entry, index, token })])
 
 export const leagueAccount = (league: Address) => fetchLeague(rpc, league)
 export const entryAccount = (entry: Address) => fetchEntry(rpc, entry)

@@ -8,6 +8,8 @@
 
 import type { ReadonlyUint8Array } from '@solana/kit'
 
+export const ATTEST_SEED: ReadonlyUint8Array = new Uint8Array([97, 116, 116, 101, 115, 116])
+
 export const BENCH_SEED: ReadonlyUint8Array = new Uint8Array([98, 101, 110, 99, 104])
 
 export const CHALLENGE_SEED: ReadonlyUint8Array = new Uint8Array([99, 104, 97, 108, 108, 101, 110, 103, 101])
@@ -15,3 +17,5 @@ export const CHALLENGE_SEED: ReadonlyUint8Array = new Uint8Array([99, 104, 97, 1
 export const ENTRY_SEED: ReadonlyUint8Array = new Uint8Array([101, 110, 116, 114, 121])
 
 export const LEAGUE_SEED: ReadonlyUint8Array = new Uint8Array([108, 101, 97, 103, 117, 101])
+
+export const VERIFIERS_SEED: ReadonlyUint8Array = new Uint8Array([118, 101, 114, 105, 102, 105, 101, 114, 115])

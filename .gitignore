@@ -68,3 +68,4 @@ api/
 
 # Firebase app config: written in CI from the GOOGLE_SERVICES_JSON secret
 google-services.json
+server/scripts/*.mjs

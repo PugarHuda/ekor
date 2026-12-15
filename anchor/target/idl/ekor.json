@@ -13,6 +13,112 @@
   ],
   "instructions": [
     {
+      "name": "attest",
+      "docs": [
+        "A verifier confirms that the posted root matches the published snapshots and entries."
+      ],
+      "discriminator": [
+        83,
+        148,
+        120,
+        119,
+        144,
+        139,
+        117,
+        160
+      ],
+      "accounts": [
+        {
+          "name": "verifier",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "league"
+        },
+        {
+          "name": "verifiers",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league.authority",
+                "account": "League"
+              }
+            ]
+          }
+        },
+        {
+          "name": "attestation",
+          "docs": [
+            "One per verifier, root and settlement: a corrected root needs fresh attestations."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116,
+                  101,
+                  115,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league"
+              },
+              {
+                "kind": "account",
+                "path": "verifier"
+              },
+              {
+                "kind": "arg",
+                "path": "root"
+              },
+              {
+                "kind": "account",
+                "path": "league.settled_at",
+                "account": "League"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "claim",
       "discriminator": [
         62,
@@ -83,6 +189,32 @@
               {
                 "kind": "account",
                 "path": "league"
+              }
+            ]
+          }
+        },
+        {
+          "name": "verifiers",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "league.authority",
+                "account": "League"
               }
             ]
           }
@@ -740,6 +872,77 @@
       ]
     },
     {
+      "name": "set_verifiers",
+      "docs": [
+        "Sets an oracle's independent verifiers, once. From then on prizes need `threshold` attestations."
+      ],
+      "discriminator": [
+        113,
+        84,
+        201,
+        251,
+        240,
+        146,
+        191,
+        127
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "verifiers",
+          "docs": [
+            "Created once: an oracle can't swap its verifiers out later."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "keys",
+          "type": {
+            "array": [
+              "pubkey",
+              3
+            ]
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "settle",
       "discriminator": [
         175,
@@ -784,9 +987,88 @@
           }
         }
       ]
+    },
+    {
+      "name": "swap_pick",
+      "docs": [
+        "Change one pick before the league locks."
+      ],
+      "discriminator": [
+        27,
+        78,
+        77,
+        47,
+        153,
+        156,
+        185,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "league",
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true
+        },
+        {
+          "name": "bench",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  101,
+                  110,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "entry"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "name": "token",
+          "type": "pubkey"
+        }
+      ]
     }
   ],
   "accounts": [
+    {
+      "name": "Attestation",
+      "discriminator": [
+        152,
+        125,
+        183,
+        86,
+        36,
+        146,
+        121,
+        73
+      ]
+    },
     {
       "name": "Bench",
       "discriminator": [
@@ -837,6 +1119,19 @@
         174,
         87,
         182
+      ]
+    },
+    {
+      "name": "Verifiers",
+      "discriminator": [
+        15,
+        187,
+        71,
+        10,
+        168,
+        208,
+        133,
+        198
       ]
     }
   ],
@@ -960,9 +1255,78 @@
       "code": 6023,
       "name": "CorrectionTooLate",
       "msg": "Too late to correct these results; they stand"
+    },
+    {
+      "code": 6024,
+      "name": "NotVerifier",
+      "msg": "Not one of this oracle's verifiers"
+    },
+    {
+      "code": 6025,
+      "name": "NotAttested",
+      "msg": "Not enough verifiers have attested to these results"
+    },
+    {
+      "code": 6026,
+      "name": "BadVerifiers",
+      "msg": "The verifier set is invalid"
+    },
+    {
+      "code": 6027,
+      "name": "RootMismatch",
+      "msg": "The attested root is not the posted root"
+    },
+    {
+      "code": 6028,
+      "name": "SwapDuplicate",
+      "msg": "That token is already in the team"
+    },
+    {
+      "code": 6029,
+      "name": "BadIndex",
+      "msg": "Pick index out of range"
     }
   ],
   "types": [
+    {
+      "name": "Attestation",
+      "docs": [
+        "One verifier's attestation that a league's posted root matches the published data."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "league",
+            "type": "pubkey"
+          },
+          {
+            "name": "verifier",
+            "type": "pubkey"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "settled_at",
+            "docs": [
+              "The settlement it attests to: a later correction, even back to the same root, needs a fresh attestation."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
     {
       "name": "Bench",
       "docs": [
@@ -1214,9 +1578,54 @@
           }
         ]
       }
+    },
+    {
+      "name": "Verifiers",
+      "docs": [
+        "Independent checkers for an oracle's results: once set, prizes pay only when `threshold` of these keys",
+        "have attested to the posted root. Set once per oracle and never changed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "keys",
+            "type": {
+              "array": [
+                "pubkey",
+                3
+              ]
+            }
+          },
+          {
+            "name": "threshold",
+            "type": "u8"
+          },
+          {
+            "name": "since",
+            "docs": [
+              "When the set was created: leagues settled before it keep paying without attestations."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
     }
   ],
   "constants": [
+    {
+      "name": "ATTEST_SEED",
+      "type": "bytes",
+      "value": "[97, 116, 116, 101, 115, 116]"
+    },
     {
       "name": "BENCH_SEED",
       "type": "bytes",
@@ -1236,6 +1645,11 @@
       "name": "LEAGUE_SEED",
       "type": "bytes",
       "value": "[108, 101, 97, 103, 117, 101]"
+    },
+    {
+      "name": "VERIFIERS_SEED",
+      "type": "bytes",
+      "value": "[118, 101, 114, 105, 102, 105, 101, 114, 115]"
     }
   ]
 }

@@ -169,6 +169,23 @@ app.get('/s/:id/:entry', async (c) => {
 <p><a href="ekor://league/${id}${q_}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
 })
 
+// What an independent verifier needs to recompute a settled league, keyed by its onchain address: the draft
+// pool, the settled pot and format, and every snapshot in the start and end windows. Picks it reads from chain.
+// No names or invite keys; for a private league, the players who entered through its key (also visible onchain).
+app.get('/verify/:address', async (c) => {
+  const l = (await q.leagues()).find((x) => x.address === c.req.param('address'))
+  const r = l && (await q.result(l.id))
+  if (!l || !r) return c.json({ error: 'not settled' }, 404)
+  const universe: Card[] = JSON.parse(l.universe)
+  const tokens = universe.map((u) => u.token)
+  const [start, end] = await Promise.all([q.snapsOf(tokens, l.lock_ts, l.lock_ts + START_WINDOW), q.snapsOf(tokens, l.end_ts - END_WINDOW, l.end_ts)])
+  return c.json({
+    lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW, format: l.format ?? 'top3',
+    pot: JSON.parse(r.body).pot, universe: universe.map((u) => ({ token: u.token, tier: u.tier, cost: u.cost })),
+    invited: l.private ? [...(await q.invited(l.id))] : null, snapshots: [...start, ...end],
+  })
+})
+
 // Hall of survivors: across every weekly league that has locked, the tokens that kept at least half their
 // liquidity most often. Built from the same Rug Radar numbers.
 app.get('/survivors', async (c) => {
@@ -390,6 +407,22 @@ app.post('/push/register', async (c) => {
   return c.json({ ok: true, push: pushEnabled })
 })
 
+// Late swap: replace one pick before the draft closes, keeping the lineup legal (bench included).
+app.post('/leagues/:id/swap-tx', async (c) => {
+  const l = await leagueOf(c)
+  const { player, index, token } = await c.req.json<{ player: string; index: number; token: string }>()
+  if ((await status(l)) !== 'open') return c.json({ error: 'league is locked' }, 400)
+  const e = (await q.entries(l.id)).find((x) => x.player === player)
+  if (!e) return c.json({ error: 'no team in this league' }, 404)
+  const picks: string[] = JSON.parse(e.picks)
+  if (!(index >= 0 && index < picks.length)) return c.json({ error: 'bad pick' }, 400)
+  const next = picks.map((p, i) => (i === index ? token : p))
+  const universe: Card[] = JSON.parse(l.universe)
+  const invalid = checkLineup(next, e.captain, universe) ?? (e.bench ? checkBench(e.bench, next, universe) : null)
+  if (invalid) return c.json({ error: invalid }, 400)
+  return c.json({ tx: await chain.swapTx(address(l.address!), address(e.entry), address(player), index, address(token)) })
+})
+
 // Called by the app right after a successful enter, so the board updates before the next sync.
 app.post('/leagues/:id/sync', async (c) => {
   await syncEntries((await leagueOf(c)))
@@ -477,6 +510,8 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
   const r = await results(l, await chain.pot(address(l.address!)), Date.now(), allowGaps)
   const tx = await chain.settle(address(l.address!), r.root, new Uint8Array(r.hash))
   await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
+  // The oracle is one of the verifiers; the independent CI verifier (and the admin key if needed) add theirs.
+  await chain.attest(address(l.address!)).catch((e) => console.error(`league ${l.id} not attested: ${e.message}`))
   console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
 }
 

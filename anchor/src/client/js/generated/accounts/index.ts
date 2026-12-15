@@ -6,7 +6,9 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './attestation'
 export * from './bench'
 export * from './challenge'
 export * from './entry'
 export * from './league'
+export * from './verifiers'

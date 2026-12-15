@@ -63,14 +63,28 @@ export const EKOR_ERROR__RESOLVE_TOO_LATE = 0x1785 // 6021
 export const EKOR_ERROR__RESOLVE_NOT_DUE = 0x1786 // 6022
 /** CorrectionTooLate: Too late to correct these results; they stand */
 export const EKOR_ERROR__CORRECTION_TOO_LATE = 0x1787 // 6023
+/** NotVerifier: Not one of this oracle's verifiers */
+export const EKOR_ERROR__NOT_VERIFIER = 0x1788 // 6024
+/** NotAttested: Not enough verifiers have attested to these results */
+export const EKOR_ERROR__NOT_ATTESTED = 0x1789 // 6025
+/** BadVerifiers: The verifier set is invalid */
+export const EKOR_ERROR__BAD_VERIFIERS = 0x178a // 6026
+/** RootMismatch: The attested root is not the posted root */
+export const EKOR_ERROR__ROOT_MISMATCH = 0x178b // 6027
+/** SwapDuplicate: That token is already in the team */
+export const EKOR_ERROR__SWAP_DUPLICATE = 0x178c // 6028
+/** BadIndex: Pick index out of range */
+export const EKOR_ERROR__BAD_INDEX = 0x178d // 6029
 
 export type EkorError =
   | typeof EKOR_ERROR__ALREADY_CLAIMED
   | typeof EKOR_ERROR__ALREADY_RESOLVED
   | typeof EKOR_ERROR__BAD_CAPTAIN
   | typeof EKOR_ERROR__BAD_IDENTITY
+  | typeof EKOR_ERROR__BAD_INDEX
   | typeof EKOR_ERROR__BAD_PROOF
   | typeof EKOR_ERROR__BAD_SCHEDULE
+  | typeof EKOR_ERROR__BAD_VERIFIERS
   | typeof EKOR_ERROR__BENCH_IN_PICKS
   | typeof EKOR_ERROR__BOND_OVERFLOW
   | typeof EKOR_ERROR__CHALLENGE_OPEN
@@ -80,15 +94,19 @@ export type EkorError =
   | typeof EKOR_ERROR__LEAGUE_FULL
   | typeof EKOR_ERROR__LEAGUE_LOCKED
   | typeof EKOR_ERROR__MISSING_TOKEN_ACCOUNT
+  | typeof EKOR_ERROR__NOT_ATTESTED
   | typeof EKOR_ERROR__NOT_ENDED
   | typeof EKOR_ERROR__NOT_FINAL
   | typeof EKOR_ERROR__NOT_IN_DISPUTE_WINDOW
+  | typeof EKOR_ERROR__NOT_VERIFIER
   | typeof EKOR_ERROR__PROOF_TOO_LONG
   | typeof EKOR_ERROR__RESOLVE_NOT_DUE
   | typeof EKOR_ERROR__RESOLVE_TOO_LATE
+  | typeof EKOR_ERROR__ROOT_MISMATCH
   | typeof EKOR_ERROR__SELF_CHALLENGE
   | typeof EKOR_ERROR__SETTLEMENT_FINAL
   | typeof EKOR_ERROR__SGT_REQUIRED
+  | typeof EKOR_ERROR__SWAP_DUPLICATE
 
 let ekorErrorMessages: Record<EkorError, string> | undefined
 if (process.env['NODE_ENV'] !== 'production') {
@@ -97,8 +115,10 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__ALREADY_RESOLVED]: `This challenge is already resolved`,
     [EKOR_ERROR__BAD_CAPTAIN]: `Captain must be one of the five picks`,
     [EKOR_ERROR__BAD_IDENTITY]: `Entry identity must be the player when no SGT is required`,
+    [EKOR_ERROR__BAD_INDEX]: `Pick index out of range`,
     [EKOR_ERROR__BAD_PROOF]: `Merkle proof does not match the posted results`,
     [EKOR_ERROR__BAD_SCHEDULE]: `League times must satisfy now < lock < end`,
+    [EKOR_ERROR__BAD_VERIFIERS]: `The verifier set is invalid`,
     [EKOR_ERROR__BENCH_IN_PICKS]: `The bench pick must be a token that is not already in the team`,
     [EKOR_ERROR__BOND_OVERFLOW]: `Bond amount overflows`,
     [EKOR_ERROR__CHALLENGE_OPEN]: `A challenge of these results is still open`,
@@ -108,15 +128,19 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__LEAGUE_FULL]: `The league is full`,
     [EKOR_ERROR__LEAGUE_LOCKED]: `The league is locked; entries are closed`,
     [EKOR_ERROR__MISSING_TOKEN_ACCOUNT]: `A token account is needed to pay the entry fee`,
+    [EKOR_ERROR__NOT_ATTESTED]: `Not enough verifiers have attested to these results`,
     [EKOR_ERROR__NOT_ENDED]: `The league has not ended yet`,
     [EKOR_ERROR__NOT_FINAL]: `Results are not final yet`,
     [EKOR_ERROR__NOT_IN_DISPUTE_WINDOW]: `Results can only be challenged inside the dispute window`,
+    [EKOR_ERROR__NOT_VERIFIER]: `Not one of this oracle's verifiers`,
     [EKOR_ERROR__PROOF_TOO_LONG]: `Proof is too long`,
     [EKOR_ERROR__RESOLVE_NOT_DUE]: `The oracle still has time to answer this challenge`,
     [EKOR_ERROR__RESOLVE_TOO_LATE]: `The oracle's time to answer this challenge is over`,
+    [EKOR_ERROR__ROOT_MISMATCH]: `The attested root is not the posted root`,
     [EKOR_ERROR__SELF_CHALLENGE]: `The oracle can't challenge its own results`,
     [EKOR_ERROR__SETTLEMENT_FINAL]: `The dispute window has closed; results are final`,
     [EKOR_ERROR__SGT_REQUIRED]: `This league needs a Seeker Genesis Token`,
+    [EKOR_ERROR__SWAP_DUPLICATE]: `That token is already in the team`,
   }
 }
 

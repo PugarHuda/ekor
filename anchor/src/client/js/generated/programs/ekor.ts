@@ -36,10 +36,14 @@ import {
   type SelfPlanAndSendFunctions,
 } from '@solana/kit/program-client-core'
 import {
+  getAttestationCodec,
   getBenchCodec,
   getChallengeCodec,
   getEntryCodec,
   getLeagueCodec,
+  getVerifiersCodec,
+  type Attestation,
+  type AttestationArgs,
   type Bench,
   type BenchArgs,
   type Challenge,
@@ -48,8 +52,11 @@ import {
   type EntryArgs,
   type League,
   type LeagueArgs,
+  type Verifiers,
+  type VerifiersArgs,
 } from '../accounts'
 import {
+  getAttestInstruction,
   getClaimInstructionAsync,
   getCreateLeagueInstructionAsync,
   getEnterInstructionAsync,
@@ -59,6 +66,9 @@ import {
   getResolveChallengeInstructionAsync,
   getSetBenchInstructionAsync,
   getSettleInstruction,
+  getSetVerifiersInstructionAsync,
+  getSwapPickInstructionAsync,
+  parseAttestInstruction,
   parseClaimInstruction,
   parseCreateLeagueInstruction,
   parseEnterInstruction,
@@ -68,12 +78,16 @@ import {
   parseResolveChallengeInstruction,
   parseSetBenchInstruction,
   parseSettleInstruction,
+  parseSetVerifiersInstruction,
+  parseSwapPickInstruction,
+  type AttestInput,
   type ClaimAsyncInput,
   type CreateLeagueAsyncInput,
   type EnterAsyncInput,
   type ExpireChallengeAsyncInput,
   type FundInput,
   type OpenChallengeAsyncInput,
+  type ParsedAttestInstruction,
   type ParsedClaimInstruction,
   type ParsedCreateLeagueInstruction,
   type ParsedEnterInstruction,
@@ -83,24 +97,39 @@ import {
   type ParsedResolveChallengeInstruction,
   type ParsedSetBenchInstruction,
   type ParsedSettleInstruction,
+  type ParsedSetVerifiersInstruction,
+  type ParsedSwapPickInstruction,
   type ResolveChallengeAsyncInput,
   type SetBenchAsyncInput,
   type SettleInput,
+  type SetVerifiersAsyncInput,
+  type SwapPickAsyncInput,
 } from '../instructions'
-import { findBenchPda, findChallengePda, findEntryPda } from '../pdas'
+import { findBenchPda, findChallengePda, findEntryPda, findVerifiersPda } from '../pdas'
 
 export const EKOR_PROGRAM_ADDRESS =
   '8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c' as Address<'8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c'>
 
 export enum EkorAccount {
+  Attestation,
   Bench,
   Challenge,
   Entry,
   League,
+  Verifiers,
 }
 
 export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | ReadonlyUint8Array): EkorAccount {
   const data = 'data' in account ? account.data : account
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([152, 125, 183, 86, 36, 146, 121, 73])),
+      0,
+    )
+  ) {
+    return EkorAccount.Attestation
+  }
   if (
     containsBytes(
       data,
@@ -137,6 +166,15 @@ export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | Read
   ) {
     return EkorAccount.League
   }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([15, 187, 71, 10, 168, 208, 133, 198])),
+      0,
+    )
+  ) {
+    return EkorAccount.Verifiers
+  }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, {
     accountData: data,
     programName: 'ekor',
@@ -144,6 +182,7 @@ export function identifyEkorAccount(account: { data: ReadonlyUint8Array } | Read
 }
 
 export enum EkorInstruction {
+  Attest,
   Claim,
   CreateLeague,
   Enter,
@@ -152,13 +191,24 @@ export enum EkorInstruction {
   OpenChallenge,
   ResolveChallenge,
   SetBench,
+  SetVerifiers,
   Settle,
+  SwapPick,
 }
 
 export function identifyEkorInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): EkorInstruction {
   const data = 'data' in instruction ? instruction.data : instruction
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([83, 148, 120, 119, 144, 139, 117, 160])),
+      0,
+    )
+  ) {
+    return EkorInstruction.Attest
+  }
   if (
     containsBytes(
       data,
@@ -234,11 +284,29 @@ export function identifyEkorInstruction(
   if (
     containsBytes(
       data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([113, 84, 201, 251, 240, 146, 191, 127])),
+      0,
+    )
+  ) {
+    return EkorInstruction.SetVerifiers
+  }
+  if (
+    containsBytes(
+      data,
       fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([175, 42, 185, 87, 144, 131, 102, 212])),
       0,
     )
   ) {
     return EkorInstruction.Settle
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([27, 78, 77, 47, 153, 156, 185, 67])),
+      0,
+    )
+  ) {
+    return EkorInstruction.SwapPick
   }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, {
     instructionData: data,
@@ -247,6 +315,7 @@ export function identifyEkorInstruction(
 }
 
 export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPtQ81YwDSPcu3tcErmhQ6UhkK3c'> =
+  | ({ instructionType: EkorInstruction.Attest } & ParsedAttestInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Claim } & ParsedClaimInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.CreateLeague } & ParsedCreateLeagueInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Enter } & ParsedEnterInstruction<TProgram>)
@@ -255,13 +324,19 @@ export type ParsedEkorInstruction<TProgram extends string = '8112auQSY2y23xnPnPt
   | ({ instructionType: EkorInstruction.OpenChallenge } & ParsedOpenChallengeInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.ResolveChallenge } & ParsedResolveChallengeInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.SetBench } & ParsedSetBenchInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.SetVerifiers } & ParsedSetVerifiersInstruction<TProgram>)
   | ({ instructionType: EkorInstruction.Settle } & ParsedSettleInstruction<TProgram>)
+  | ({ instructionType: EkorInstruction.SwapPick } & ParsedSwapPickInstruction<TProgram>)
 
 export function parseEkorInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedEkorInstruction<TProgram> {
   const instructionType = identifyEkorInstruction(instruction)
   switch (instructionType) {
+    case EkorInstruction.Attest: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.Attest, ...parseAttestInstruction(instruction) }
+    }
     case EkorInstruction.Claim: {
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.Claim, ...parseClaimInstruction(instruction) }
@@ -294,9 +369,17 @@ export function parseEkorInstruction<TProgram extends string>(
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.SetBench, ...parseSetBenchInstruction(instruction) }
     }
+    case EkorInstruction.SetVerifiers: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.SetVerifiers, ...parseSetVerifiersInstruction(instruction) }
+    }
     case EkorInstruction.Settle: {
       assertIsInstructionWithAccounts(instruction)
       return { instructionType: EkorInstruction.Settle, ...parseSettleInstruction(instruction) }
+    }
+    case EkorInstruction.SwapPick: {
+      assertIsInstructionWithAccounts(instruction)
+      return { instructionType: EkorInstruction.SwapPick, ...parseSwapPickInstruction(instruction) }
     }
     default:
       throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, {
@@ -316,13 +399,19 @@ export type EkorPlugin = {
 }
 
 export type EkorPluginAccounts = {
+  attestation: ReturnType<typeof getAttestationCodec> & SelfFetchFunctions<AttestationArgs, Attestation>
   bench: ReturnType<typeof getBenchCodec> & SelfFetchFunctions<BenchArgs, Bench>
   challenge: ReturnType<typeof getChallengeCodec> & SelfFetchFunctions<ChallengeArgs, Challenge>
   entry: ReturnType<typeof getEntryCodec> & SelfFetchFunctions<EntryArgs, Entry>
   league: ReturnType<typeof getLeagueCodec> & SelfFetchFunctions<LeagueArgs, League>
+  verifiers: ReturnType<typeof getVerifiersCodec> & SelfFetchFunctions<VerifiersArgs, Verifiers>
 }
 
 export type EkorPluginInstructions = {
+  attest: (
+    input: AttestInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getAttestInstruction> & SelfPlanAndSendFunctions
   claim: (
     input: ClaimAsyncInput,
     config?: { programAddress?: Address | HasAddress },
@@ -355,16 +444,25 @@ export type EkorPluginInstructions = {
     input: MakeOptional<SetBenchAsyncInput, 'payer'>,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSetBenchInstructionAsync> & SelfPlanAndSendFunctions
+  setVerifiers: (
+    input: SetVerifiersAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetVerifiersInstructionAsync> & SelfPlanAndSendFunctions
   settle: (
     input: SettleInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSettleInstruction> & SelfPlanAndSendFunctions
+  swapPick: (
+    input: SwapPickAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSwapPickInstructionAsync> & SelfPlanAndSendFunctions
 }
 
 export type EkorPluginPdas = {
   challenge: typeof findChallengePda
   entry: typeof findEntryPda
   bench: typeof findBenchPda
+  verifiers: typeof findVerifiersPda
 }
 
 export type EkorPluginRequirements = ClientWithRpc<GetAccountInfoApi & GetMultipleAccountsApi> &
@@ -377,12 +475,21 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
     return extendClient(client, {
       ekor: <EkorPlugin>{
         accounts: {
+          attestation: addSelfFetchFunctions(client, getAttestationCodec()),
           bench: addSelfFetchFunctions(client, getBenchCodec()),
           challenge: addSelfFetchFunctions(client, getChallengeCodec()),
           entry: addSelfFetchFunctions(client, getEntryCodec()),
           league: addSelfFetchFunctions(client, getLeagueCodec()),
+          verifiers: addSelfFetchFunctions(client, getVerifiersCodec()),
         },
         instructions: {
+          attest: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getAttestInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           claim: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -440,10 +547,24 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          setVerifiers: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetVerifiersInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           settle: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getSettleInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          swapPick: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSwapPickInstructionAsync(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -455,6 +576,8 @@ export function ekorProgram(config: { programAddress?: Address | HasAddress } = 
             findEntryPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           bench: (seeds, pdaConfig) =>
             findBenchPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          verifiers: (seeds, pdaConfig) =>
+            findVerifiersPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }),
         },
         identifyAccount: identifyEkorAccount,
         identifyInstruction: identifyEkorInstruction,
