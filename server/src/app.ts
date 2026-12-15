@@ -1,4 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, getPublicKeyFromAddress, signatureBytes, verifySignature, type Address } from '@solana/kit'
@@ -212,6 +214,9 @@ app.get('/survivors', async (c) => {
   const list = [...by.values()].map((s) => ({ ...s, kept: Math.round(s.kept / s.leagues) })).sort((a, b) => b.survived - a.survived || b.kept - a.kept)
   return c.json(list.slice(0, 15))
 })
+
+// The app icon, which wallets show in their connect screen (Seeker Connect identity: https://ekor-api.vercel.app + this path).
+app.get('/ekor-icon.png', async (c) => c.body(new Uint8Array(readFileSync(join(process.cwd(), 'fonts', 'ekor-icon.png'))), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' }))
 
 // Badge NFT metadata (the uri stored onchain) and its picture.
 const API_ORIGIN = process.env.PUBLIC_API_URL ?? 'https://ekor-api.vercel.app'

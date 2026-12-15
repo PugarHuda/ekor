@@ -5,9 +5,11 @@ import { SeekerConnect } from '@solana-mobile/seeker-connect-react-native'
 
 export const identity: AppIdentity = { name: 'Ekor', uri: 'https://github.com/PugarHuda/ekor', icon: 'favicon.png' }
 
-// One wallet for the whole app. On a Seeker (the device's own certified wallet) it connects and signs through
-// Seeker Connect, a direct branded flow; on any other phone, and on the emulator with the Fake Wallet, it uses
-// Mobile Wallet Adapter as before. Screens only see `account`, `connect`, `signMessages` and `signTransaction`.
+// One wallet for the whole app, through Seeker Connect (Solana Mobile's SDK over Mobile Wallet Adapter): on a
+// Seeker it goes straight to the device's own wallet, elsewhere to any MWA wallet, the Fake Wallet included, as in
+// Solana Mobile's expo-kit-minimal template. Plain MWA (wallet-ui) remains the fallback when no wallet answers.
+// Screens only see `account`, `connect`, `signMessages` and `signTransaction`.
+const CHAIN = 'solana:devnet'
 type Seeker = { address: string } | null
 const Ctx = createContext<{ seekerReady: boolean; seeker: Seeker; setSeeker: (s: Seeker) => void }>({ seekerReady: false, seeker: null, setSeeker: () => {} })
 
@@ -17,11 +19,11 @@ export function SeekerWalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       try {
-        await SeekerConnect.configure({ identity: { name: identity.name ?? 'Ekor', uri: 'https://ekor-api.vercel.app', icon: 'favicon.ico' }, chain: 'solana:devnet' })
-        if ((await SeekerConnect.walletAvailability()) !== 'certified') return
+        await SeekerConnect.configure({ identity: { name: identity.name ?? 'Ekor', uri: 'https://ekor-api.vercel.app', icon: 'ekor-icon.png' }, chain: CHAIN })
+        if ((await SeekerConnect.walletAvailability()) === 'none') return
         setReady(true)
         const auth = await SeekerConnect.restore()
-        if (auth?.accounts[0]) setSeeker({ address: auth.accounts[0].address })
+        if (auth?.chain === CHAIN && auth.accounts[0]) setSeeker({ address: auth.accounts[0].address })
       } catch {
         // No Seeker Connect on this device: Mobile Wallet Adapter it is.
       }
