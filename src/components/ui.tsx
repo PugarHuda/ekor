@@ -34,7 +34,7 @@ export function T({ f = 'body', style, children, raw, ...p }: TextProps & { f?: 
   // Large system font sizes still apply, capped so condensed layouts don't break.
   return (
     <Text maxFontSizeMultiplier={1.3} {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]}>
-      {typeof children === 'string' && !raw ? translate(children, lang) : children}
+      {raw ? children : typeof children === 'string' ? translate(children, lang) : Array.isArray(children) && children.every((x) => typeof x === 'string' || typeof x === 'number') ? translate(children.join(''), lang) : children}
     </Text>
   )
 }
@@ -136,7 +136,8 @@ export function Turf({ glow = C.silk }: { glow?: string }) {
           <Stop offset="1" stopColor={glow} stopOpacity="0" />
         </RadialGradient>
       </Defs>
-      {Array.from({ length: 8 }, (_, i) => <Rect key={i} x={`${i * 12.5}%`} y="0" width="12.5%" height="100%" fill={i % 2 ? '#0E3A2B' : C.turf} />)}
+      <Rect x="0" y="0" width="100%" height="100%" fill={C.turf} />
+      {[1, 3, 5, 7].map((i) => <Rect key={i} x={`${i * 12.5}%`} y="0" width="12.6%" height="100%" fill="#0E3A2B" />)}
       <Rect x="0" y="0" width="100%" height="100%" fill="url(#light)" />
     </Svg>
   )
@@ -172,6 +173,11 @@ export function useTick(ms = 1000) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
   return now
+}
+// Only this Text re-renders each second, not the screen around it.
+export function Tote({ until, prefix = '', ...p }: TextProps & { f?: Face; until: number; prefix?: string }) {
+  const now = useTick()
+  return <T {...p}>{prefix + tote(until, now)}</T>
 }
 export const tote = (until: number, now: number) => {
   const s = Math.max(0, Math.floor((until - now) / 1000))

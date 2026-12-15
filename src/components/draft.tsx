@@ -74,7 +74,7 @@ function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; b
       accessibilityLabel={`${c.symbol}, ${TIER[c.tier].label}, salary ${c.cost}`}
       style={({ pressed }) => ({ flexDirection: 'row', backgroundColor: picked ? '#16503C' : pressed ? '#12473A' : 'transparent', borderBottomWidth: 1, borderColor: C.rail })}
     >
-      <View style={{ width: picked ? 8 : 5, backgroundColor: TIER[c.tier].color, shadowColor: TIER[c.tier].color, shadowOpacity: picked ? 0.9 : 0, shadowRadius: 10, elevation: picked ? 6 : 0 }} />
+      <View style={{ width: 5, backgroundColor: TIER[c.tier].color, opacity: picked ? 1 : 0.75 }} />
       <View style={{ flex: 1, paddingVertical: 14, paddingLeft: 12, paddingRight: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ width: 42, height: 42, borderRadius: 21, marginRight: 12, borderWidth: 2.5, borderColor: picked ? C.silk : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
@@ -118,8 +118,9 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
   const spent = sel.reduce((a, c) => a + c.cost, 0)
 
   const toggle = (t: string) => {
-    feel.pick()
     const i = picks.indexOf(t)
+    const full = i < 0 && t !== bench && picks.length === RULES.picks && (byToken.get(t)?.cost ?? 99) > RULES.benchMaxCost
+    if (!full) feel.pick() // no tick for a tap that changes nothing
     if (t === bench) return setBench(null)
     // A full team: a cheap token goes on the bench instead (it steps in if a pick gets rugged).
     if (i < 0 && picks.length === RULES.picks) return (byToken.get(t)?.cost ?? 99) <= RULES.benchMaxCost && setBench(t)
@@ -186,7 +187,7 @@ export function DraftList({ d }: { d: DraftState }) {
 function Fill({ pct, color }: { pct: number; color: string }) {
   const v = useRef(new Animated.Value(pct)).current
   useEffect(() => { Animated.spring(v, { toValue: pct, useNativeDriver: false, speed: 16, bounciness: 6 }).start() }, [v, pct])
-  return <Animated.View style={{ width: v.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), height: '100%', backgroundColor: color }} />
+  return <Animated.View style={{ width: v.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'], extrapolate: 'clamp' }), height: '100%', backgroundColor: color }} />
 }
 
 // Pinned to the bottom of the league screen: the team, the salary cap and the lock button stay in reach.
@@ -219,7 +220,7 @@ export function DraftBar({ d }: { d: DraftState }) {
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                 {c ? (
                   <>
-                    <T f="display" style={{ fontSize: 16 }} numberOfLines={1}>{c.symbol}</T>
+                    <T raw f="display" style={{ fontSize: 16 }} numberOfLines={1}>{c.symbol}</T>
                     <T f="semi" style={{ fontSize: 12, color: cap ? C.silk : C.dim }}>{cap ? 'Captain ×2' : c.cost}</T>
                   </>
                 ) : (

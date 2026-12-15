@@ -10,7 +10,7 @@ import { getMine } from '../lib/store'
 import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { SEEN_HOW } from './how'
-import { Btn, C, Err, Sink, T, tote, Turf, useTick } from '../components/ui'
+import { Btn, C, Err, Sink, T, Tote, Turf } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`
@@ -19,11 +19,11 @@ const timing = (l: League) => (l.status === 'open' ? `Locks in ${countdown(l.loc
 // The league you can still draft into is printed as a yellow ticket; everything else stays quiet on the turf.
 function Ticket({ l }: { l: League }) {
   const ink = { color: C.deep }
-  const now = useTick()
   return (
     <Sink
       onPress={() => router.push(`/league/${l.id}`)}
       accessibilityRole="button"
+      accessibilityLabel={`${l.name}, ${STATUS[l.status]}, ${players(l.entries)}`}
       style={{ backgroundColor: C.silk, borderRadius: 10, padding: 20, marginBottom: 14, shadowColor: C.silk, shadowOpacity: 0.5, shadowRadius: 18, elevation: 10 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -38,7 +38,7 @@ function Ticket({ l }: { l: League }) {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View>
           <T f="semi" style={[ink, { fontSize: 14 }]}>{l.status === 'open' ? 'Draft closes in' : l.status === 'live' ? 'Race ends in' : STATUS[l.status]}</T>
-          {l.status === 'open' || l.status === 'live' ? <T f="black" style={[ink, { fontSize: 34, lineHeight: 38 }]}>{tote(l.status === 'open' ? l.lockTs : l.endTs, now)}</T> : null}
+          {l.status === 'open' || l.status === 'live' ? <Tote f="black" style={[ink, { fontSize: 34, lineHeight: 38 }]} until={l.status === 'open' ? l.lockTs : l.endTs} /> : null}
         </View>
         <T f="semi" style={[ink, { fontSize: 15 }]}>{players(l.entries)}</T>
       </View>

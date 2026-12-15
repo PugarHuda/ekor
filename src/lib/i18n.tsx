@@ -83,6 +83,23 @@ const ID: Record<string, string> = {
   'New league': 'Liga baru',
   'Create league': 'Buat liga',
   'Name your league': 'Beri nama liga',
+  'Draft closes in': 'Draft ditutup dalam',
+  'Race ends in': 'Balapan selesai dalam',
+  'Watch the race': 'Tonton balapannya',
+  'The race': 'Balapan',
+  'The result': 'Hasil akhir',
+  'You': 'Kamu',
+  'Ekor Index': 'Ekor Index',
+  'Every team starts level. Prices and liquidity are measured from the lock.': 'Semua tim mulai sejajar. Harga dan likuiditas diukur sejak kunci.',
+  'The leader is at the post.': 'Pemimpin ada di garis finis.',
+  'Locked in': 'Terkunci',
+  'Your five are in the stalls': 'Kelimamu sudah di pintu start',
+  'Written to Solana. The race starts when the draft closes.': 'Tercatat di Solana. Balapan mulai saat draft ditutup.',
+  'Fees': 'Biaya masuk',
+  'No pot': 'Tanpa pot',
+  'Final': 'Final',
+  'results': 'hasil',
+  'Loading the league…': 'Memuat liga…',
 }
 
 const PATTERNS: [RegExp, string][] = [
@@ -91,6 +108,7 @@ const PATTERNS: [RegExp, string][] = [
   [/^(\d+) players?$/, '$1 pemain'],
   [/^Pick (\d+) more$/, 'Pilih $1 lagi'],
   [/^(\d+) of (\d+) salary$/, '$1 dari $2 gaji'],
+  [/^Liquidity kept (\d+)%$/, 'Likuiditas bertahan $1%'],
   [/^Liquidity (.+)$/, 'Likuiditas $1'],
   [/^Volume (.+)$/, 'Volume $1'],
   [/^(\d+) tokens in the draft pool$/, '$1 token di draft pool'],
@@ -99,6 +117,13 @@ const PATTERNS: [RegExp, string][] = [
   [/^Under a day old$/, 'Di bawah sehari'],
   [/^(\d+) days? old$/, '$1 hari'],
   [/^devnet pot, (.+)$/, 'pot devnet, $1'],
+  [/^Under starter's orders\. They're off in (.+)$/, 'Bersiap di pintu start. Berangkat dalam $1'],
+  [/^Day (\d) of 7\. Finishes in (.+)$/, 'Hari $1 dari 7. Selesai dalam $2'],
+  [/^The leader is at the post\. The shaded lanes are in the money \(top (\d+)\)\.$/, 'Pemimpin ada di garis finis. Lajur yang diarsir dapat hadiah (top $1).'],
+  [/^entry fees are the pot, (.+)$/, 'biaya masuk jadi pot, $1'],
+  [/^bragging rights, (.+)$/, 'demi gengsi, $1'],
+  [/^Entry (.+) devnet SKR$/, 'Masuk $1 SKR devnet'],
+  [/^Rugged, (\d+)% liquidity left$/, 'Kena rug, likuiditas tersisa $1%'],
 ]
 
 export function translate(s: string, lang: Lang) {
