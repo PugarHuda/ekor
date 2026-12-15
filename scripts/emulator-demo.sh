@@ -56,6 +56,14 @@ pick() { # pick <filter> <count>
   done
 }
 pick 'Fresh' 2; pick 'Mid' 2; pick 'Established' 1
+# Over the salary cap in this week's pool: drop the Established pick, and the second Mid, for the cheapest tokens left.
+for swap in 'Established' 'Mid'; do
+  dump | grep -q 'over the salary cap' || break
+  tap "$swap" 3; sleep 1; xy=$(dump | tr '>' '\n' | grep -E 'text="Liquidity ' | sed -n 1p | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  [ -n "$xy" ] && adb shell input tap $xy && sleep 1
+  tap 'Fresh' 3; sleep 1; xy=$(dump | tr '>' '\n' | grep -E 'text="Liquidity ' | sed -n 3p | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  [ -n "$xy" ] && adb shell input tap $xy && sleep 1
+done
 # Bench: with five picked, a token with salary 12 or less goes on the bench (its salary sits in the right column).
 tap 'All' 3; sleep 2
 for i in 1 2 3 4 5 6; do
