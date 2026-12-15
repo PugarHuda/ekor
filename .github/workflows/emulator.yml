@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag of the APK
-        default: v0.1.0
+        description: Release tag of the APK (empty for the latest release)
+        default: ''
 
 jobs:
   demo:
