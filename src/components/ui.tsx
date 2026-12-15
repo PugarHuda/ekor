@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Image, Linking, Pressable, Text, View, type TextProps } from 'react-native'
 import type { Tier } from '../lib/api'
+import { translate, useLang } from '../lib/i18n'
 
 // Racecard palette: turf, chalk and one silk yellow. Long-tail tokens are the long shots.
 export const C = {
@@ -25,9 +26,14 @@ const FONT = {
 }
 export type Face = keyof typeof FONT
 
-export function T({ f = 'body', style, ...p }: TextProps & { f?: Face }) {
+export function T({ f = 'body', style, children, ...p }: TextProps & { f?: Face }) {
+  const { lang } = useLang() // whole-string translation for Bahasa Indonesia (src/lib/i18n.tsx)
   // Large system font sizes still apply, capped so condensed layouts don't break.
-  return <Text maxFontSizeMultiplier={1.3} {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]} />
+  return (
+    <Text maxFontSizeMultiplier={1.3} {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]}>
+      {typeof children === 'string' ? translate(children, lang) : children}
+    </Text>
+  )
 }
 
 export function Btn({ label, onPress, busy, disabled, kind = 'primary' }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; kind?: 'primary' | 'ghost' }) {

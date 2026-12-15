@@ -3,6 +3,7 @@ import { router } from 'expo-router'
 import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWallet } from '../lib/wallet'
+import { useLang } from '../lib/i18n'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
@@ -61,6 +62,7 @@ function Row({ l, k }: { l: League; k?: string }) {
 export default function Home() {
   const insets = useSafeAreaInsets()
   const { account, connect, disconnect, onSeeker } = useWallet()
+  const { lang, setLang } = useLang()
   const leagues = useQuery({ queryKey: ['leagues'], queryFn: api.leagues, refetchInterval: 30_000 })
   const sgt = useQuery({ queryKey: ['sgt', account?.address], queryFn: () => api.sgt(account!.address), enabled: !!account })
   const wallet = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn() })
@@ -173,6 +175,9 @@ export default function Home() {
       <Pressable onPress={() => router.push('/radar')} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 6, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}>
         <T f="display" style={{ fontSize: 24 }}>Rug Radar</T>
         <T style={{ fontSize: 15, color: C.dim }}>Which long-tail tokens are losing their liquidity right now</T>
+      </Pressable>
+      <Pressable onPress={() => setLang(lang === 'en' ? 'id' : 'en')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
+        <T f="bold" style={{ fontSize: 17, color: C.silk }}>Bahasa Indonesia</T>
       </Pressable>
       <Pressable onPress={() => router.push('/how')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>How to play</T>
