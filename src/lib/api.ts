@@ -12,9 +12,15 @@ export type League = {
   status: 'open' | 'live' | 'ended' | 'settled'; entries: number
 }
 export type LeagueDetail = League & { pot: string; universe: Card[] }
-export type TokenScore = { token: string; symbol: string; total: number; ret: number }
+export type TokenScore = { token: string; symbol: string; total: number; ret: number; kept: number }
 export type Row = { entry: string; player: string; score: number; picks: string[]; captain: number; invalid: string | null; tokens: TokenScore[] }
-export type Board = { status: League['status']; rows: Row[] }
+// index: the Ekor Index benchmark team (never ranked); owned: % of teams that picked each token. Both appear once the draft closes.
+export type Board = { status: League['status']; rows: Row[]; owned: Record<string, number>; index: { picks: string[]; captain: number; score: number; tokens: TokenScore[] } | null }
+export type TokenInfo = {
+  token: string; symbol: string | null; name: string | null; image: string | null; price: number | null; liq: number | null
+  gtScore: number | null; mintAuthority: string | null; freezeAuthority: string | null; holders: number | null; top10Pct: number | null; description: string
+  trades24: { buys: number; sells: number; buyers: number; sellers: number } | null; chart: number[]; card: Card | null
+}
 export type Results = { pot: string; winners: { entry: string; amount: string }[]; root: string }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -30,7 +36,7 @@ export const api = {
   league: (id: number) => req<LeagueDetail>(`/leagues/${id}`),
   board: (id: number) => req<Board>(`/leagues/${id}/board`),
   results: (id: number) => req<Results>(`/leagues/${id}/results`),
-  token: (addr: string, pool: string) => req<any>(`/token/${addr}?pool=${pool}`),
+  token: (addr: string) => req<TokenInfo>(`/token/${addr}`),
   sgt: (owner: string) => req<{ sgt: boolean; mint?: string }>(`/sgt/${owner}`),
   enterTx: (id: number, body: { player: string; picks: string[]; captain: number }) =>
     req<{ tx: string }>(`/leagues/${id}/enter-tx`, { method: 'POST', body: JSON.stringify(body) }),

@@ -2,17 +2,21 @@ import { FlexWidget, TextWidget, type WidgetTaskHandlerProps } from 'react-nativ
 import { api } from '../lib/api'
 import { getFollowed } from '../lib/store'
 
-export type Snapshot = { league: string; status: string; rank: number; of: number; score: number; leader: number } | null
+export type Snapshot = {
+  league: string; status: string; rank: number; of: number; score: number; leader: number; index: number | null
+  picks: { token: string; symbol: string; kept: number; total: number }[]
+} | null
 
 export async function loadSnapshot(): Promise<Snapshot> {
   const f = await getFollowed()
   if (!f) return null
   const [l, b] = await Promise.all([api.league(f.leagueId), api.board(f.leagueId)])
   const i = b.rows.findIndex((r) => r.player === f.player)
-  return { league: l.name, status: b.status, rank: i + 1, of: b.rows.length, score: b.rows[i]?.score ?? 0, leader: b.rows[0]?.score ?? 0 }
+  const mine = b.rows[i]?.tokens ?? []
+  return { league: l.name, status: b.status, rank: i + 1, of: b.rows.length, score: b.rows[i]?.score ?? 0, leader: b.rows[0]?.score ?? 0, index: b.index?.score ?? null, picks: mine.map((t) => ({ token: t.token, symbol: t.symbol, kept: t.kept, total: t.total })) }
 }
 
-const LABEL: Record<string, string> = { open: 'Draft open', live: 'LIVE', ended: 'Settling', settled: 'Settled' }
+const LABEL: Record<string, string> = { open: 'Draft open', live: 'Live', ended: 'Settling', settled: 'Settled' }
 
 export function EkorWidget({ s }: { s: Snapshot }) {
   return (

@@ -6,7 +6,7 @@ import { getFollowed, setFollowed } from '../lib/store'
 import { EkorWidget, loadSnapshot } from './handler'
 
 // No push server: Android wakes this task about every 15 minutes, it refreshes the widget and
-// posts a local notification when the player's rank moves.
+// posts a local notification when the player's rank moves or one of their picks loses liquidity.
 const TASK = 'ekor-refresh'
 
 export async function refresh() {
@@ -14,6 +14,17 @@ export async function refresh() {
   await requestWidgetUpdate({ widgetName: 'Ekor', renderWidget: () => <EkorWidget s={s} /> })
   const f = await getFollowed()
   if (!s || !f || s.rank < 1) return
+  // Rug alert: a pick whose pool has lost half its liquidity since the draft closed. Once per token.
+  const draining = s.status === 'live' ? s.picks.filter((p) => p.kept < 50 && !f.alerted?.includes(p.token)) : []
+  for (const p of draining)
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `${p.symbol} lost ${100 - p.kept}% of its liquidity`,
+        body: p.kept < 20 ? `It now counts as a rug: ${p.total.toFixed(1)} pts for your team.` : `Below 20% it counts as a rug and costs 60 points. It scores ${p.total.toFixed(1)} now.`,
+      },
+      trigger: null,
+    })
+  if (draining.length) Object.assign(f, { alerted: [...(f.alerted ?? []), ...draining.map((p) => p.token)] })
   if (f.lastRank && f.lastRank !== s.rank && s.status === 'live') {
     const up = s.rank < f.lastRank
     await Notifications.scheduleNotificationAsync({
@@ -32,6 +43,7 @@ export async function refresh() {
     return setFollowed({ ...f, lastRank: -1 })
   }
   if (f.lastRank !== -1) await setFollowed({ ...f, lastRank: s.rank })
+  else if (draining.length) await setFollowed(f)
 }
 
 TaskManager.defineTask(TASK, async () => {

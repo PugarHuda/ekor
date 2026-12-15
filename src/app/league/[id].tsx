@@ -5,7 +5,7 @@ import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { api, countdown, short, skr, type Row } from '../../lib/api'
+import { api, countdown, short, skr, type Board, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
 import { Attribution, C, Err, T } from '../../components/ui'
@@ -13,7 +13,50 @@ import { Attribution, C, Err, T } from '../../components/ui'
 const SPLIT = [60, 30, 10]
 const PLACE = ['1st', '2nd', '3rd']
 
-function BoardRow({ r, rank, me, prize }: { r: Row; rank: number; me: boolean; prize: string | null }) {
+// A team's picks with what decides their score: liquidity kept since the draft closed, and how many teams share the pick.
+function Picks({ tokens, captain, owned }: { tokens: TokenScore[]; captain: number; owned: Board['owned'] }) {
+  return (
+    <View style={{ marginTop: 8, marginLeft: 48, gap: 6 }}>
+      {tokens.map((t, i) => (
+        <View key={t.token}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T f="semi" style={{ fontSize: 16 }}>
+              {t.symbol}
+              {i === captain ? ', captain' : ''}
+            </T>
+            <T f="bold" style={{ fontSize: 16, color: t.total >= 0 ? C.chalk : C.loss }}>{t.total.toFixed(1)}</T>
+          </View>
+          <View style={{ flexDirection: 'row', columnGap: 14 }}>
+            <T style={{ fontSize: 14, color: t.kept < 20 ? C.loss : t.kept < 50 ? '#FFB27A' : C.dim }}>
+              {t.kept < 20 ? `Rugged, ${t.kept}% liquidity left` : `Liquidity kept ${t.kept}%`}
+            </T>
+            {owned[t.token] != null ? <T style={{ fontSize: 14, color: C.dim }}>Picked by {owned[t.token]}%</T> : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+// The Ekor Index: a benchmark team shown among the standings but never ranked or paid.
+function IndexRow({ index, owned }: { index: NonNullable<Board['index']>; owned: Board['owned'] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" style={{ borderBottomWidth: 1, borderColor: C.rail, paddingVertical: 12, paddingLeft: 17, backgroundColor: C.deep }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <T f="black" style={{ width: 48, fontSize: 26, color: C.mute }}>–</T>
+        <View style={{ flex: 1 }}>
+          <T f="display" style={{ fontSize: 22, color: C.dim }}>Ekor Index</T>
+          <T style={{ fontSize: 14, color: C.mute }}>The most liquid legal team. A benchmark, not ranked.</T>
+        </View>
+        <T f="black" style={{ fontSize: 30, color: C.dim }}>{index.score.toFixed(1)}</T>
+      </View>
+      {open ? <Picks tokens={index.tokens} captain={index.captain} owned={owned} /> : null}
+    </Pressable>
+  )
+}
+
+function BoardRow({ r, rank, me, prize, owned, vsIndex }: { r: Row; rank: number; me: boolean; prize: string | null; owned: Board['owned']; vsIndex: number | null }) {
   const [open, setOpen] = useState(me)
   const paid = rank <= SPLIT.length
   return (
@@ -34,19 +77,12 @@ function BoardRow({ r, rank, me, prize }: { r: Row; rank: number; me: boolean; p
           <T f="black" style={{ fontSize: 30, color: r.score >= 0 ? C.chalk : C.loss }}>{r.score.toFixed(1)}</T>
         </View>
         {r.invalid ? <T style={{ fontSize: 15, color: C.loss, marginTop: 4 }}>Team not counted: {r.invalid}</T> : null}
-        {open && r.tokens.length ? (
-          <View style={{ marginTop: 8, marginLeft: 48, gap: 2 }}>
-            {r.tokens.map((t, i) => (
-              <View key={t.token} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T style={{ fontSize: 16, color: C.dim }}>
-                  {t.symbol}
-                  {i === r.captain ? ', captain' : ''}
-                </T>
-                <T f="bold" style={{ fontSize: 16, color: t.total >= 0 ? C.chalk : C.loss }}>{t.total.toFixed(1)}</T>
-              </View>
-            ))}
-          </View>
+        {vsIndex != null ? (
+          <T f="semi" style={{ fontSize: 14, color: vsIndex >= 0 ? C.silk : C.dim, marginLeft: 48 }}>
+            {vsIndex >= 0 ? `Beating the Ekor Index by ${vsIndex.toFixed(1)}` : `${Math.abs(vsIndex).toFixed(1)} behind the Ekor Index`}
+          </T>
         ) : null}
+        {open && r.tokens.length ? <Picks tokens={r.tokens} captain={r.captain} owned={owned} /> : null}
       </View>
     </Pressable>
   )
@@ -71,6 +107,8 @@ export default function LeagueScreen() {
   const results = useQuery({ queryKey: ['results', id], queryFn: () => api.results(id), enabled: status === 'settled' })
 
   const rows = board.data?.rows ?? []
+  const owned = board.data?.owned ?? {}
+  const index = status !== 'open' ? board.data?.index ?? null : null
   const mine = rows.findIndex((r) => r.player === account?.address)
   const myWin = results.data?.winners.find((w) => w.entry === rows[mine]?.entry)
 
@@ -119,7 +157,7 @@ export default function LeagueScreen() {
         <>
           <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>{l.name}</T>
           <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, marginTop: 10, marginBottom: 18, gap: 10 }}>
-            <Stat v={`${skr(l.pot)} SKR`} k="pot, paid 60/30/10" hot />
+            <Stat v={`${skr(l.pot)} SKR`} k="devnet pot, paid 60/30/10" hot />
             <Stat v={clock} k={clockLabel} />
             <Stat v={String(rows.length)} k={rows.length === 1 ? 'player' : 'players'} />
           </View>
@@ -164,12 +202,14 @@ export default function LeagueScreen() {
               <View style={{ borderTopWidth: 1, borderColor: C.rail }}>
                 {rows.map((r, i) => (
                   <View key={r.entry}>
-                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} />
+                    {index && r.score < index.score && (i === 0 || rows[i - 1].score >= index.score) ? <IndexRow index={index} owned={owned} /> : null}
+                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} owned={owned} vsIndex={i === mine && index ? r.score - index.score : null} />
                     {i === SPLIT.length - 1 && rows.length > SPLIT.length ? (
                       <T f="semi" style={{ fontSize: 14, color: C.silk, paddingVertical: 6, paddingLeft: 17 }}>Prizes stop here</T>
                     ) : null}
                   </View>
                 ))}
+                {index && rows.every((r) => r.score >= index.score) ? <IndexRow index={index} owned={owned} /> : null}
               </View>
               {!rows.length ? <T style={{ color: C.dim, fontSize: 16, marginTop: 8 }}>Nobody has entered yet. Share the league to fill it.</T> : null}
               <Err e={board.error} />

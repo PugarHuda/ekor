@@ -20,6 +20,7 @@ export async function cg<T = any>(path: string, ttlMs = 60_000): Promise<T> {
     }
     if (!res.ok) throw new Error(`CoinGecko ${res.status} on ${path}: ${(await res.text()).slice(0, 200)}`)
     const data = await res.json()
+    if (cache.size > 2000) cache.delete(cache.keys().next().value!) // oldest first: Map keeps insertion order
     cache.set(path, { at: Date.now(), data })
     return data as T
   }

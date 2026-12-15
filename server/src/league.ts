@@ -16,14 +16,21 @@ export async function board(l: LeagueRow, now = Date.now()) {
   const idx = indexTeam(universe)
   const tokens = [...new Set([...entries.flatMap((e) => JSON.parse(e.picks) as string[]), ...(idx?.picks ?? [])])].filter((t) => cards.has(t))
   const snaps = now < l.lock_ts ? [] : await q.snapsOf(tokens, l.lock_ts, Math.min(now, l.end_ts))
-  const between = (t: string, from: number, to: number) => median(snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to))
+  const within = (t: string, from: number, to: number) => snaps.filter((s) => s.token === t && s.ts >= from && s.ts <= to)
+  const between = (t: string, from: number, to: number) => median(within(t, from, to))
+  // While the week runs, an empty window (first minutes after lock, a missed tick) falls back to the
+  // nearest snapshot instead of reading as zero liquidity. Final results use the strict windows only.
+  const live = (t: string, from: number, to: number, edge: 'first' | 'last') => {
+    const w = within(t, from, to)
+    const all = snaps.filter((s) => s.token === t)
+    return median(w.length ? w : all.length ? [edge === 'first' ? all[0] : all[all.length - 1]] : [])
+  }
   const obs = new Map<string, { start: Obs; end: Obs }>()
   const get = (t: string) => {
     if (!obs.has(t))
-      obs.set(t, {
-        start: between(t, l.lock_ts, l.lock_ts + START_WINDOW),
-        end: now >= l.end_ts ? between(t, l.end_ts - END_WINDOW, l.end_ts) : between(t, now - H, now),
-      })
+      obs.set(t, now >= l.end_ts
+        ? { start: between(t, l.lock_ts, l.lock_ts + START_WINDOW), end: between(t, l.end_ts - END_WINDOW, l.end_ts) }
+        : { start: live(t, l.lock_ts, l.lock_ts + START_WINDOW, 'first'), end: live(t, now - H, now, 'last') })
     return obs.get(t)!
   }
   const rows = entries.map((e) => {
@@ -52,6 +59,10 @@ const enc = getAddressEncoder()
 // Final results: everything needed to re-check the payout, hashed, plus the merkle tree the program verifies.
 export async function results(l: LeagueRow, pot: bigint, now = Date.now()) {
   const b = await board(l, now)
+  // Never settle on missing data: an empty window reads as price 0 and would turn a token into a rug.
+  const picked = new Set(b.rows.filter((r) => !r.invalid).flatMap((r) => r.picks)) // the Index alone never blocks a payout
+  const gaps = Object.entries(b.prices).filter(([t, o]) => picked.has(t) && (!o.start.price || !o.end.price)).map(([t]) => t)
+  if (gaps.length) throw new Error(`no snapshots in the start or end window for ${gaps.length} token(s); not settling yet`)
   const pay = payouts(b.rows.filter((r) => !r.invalid).map((r) => ({ entry: r.entry, score: r.score })), pot)
   const winners = [...pay].map(([entry, amount]) => ({ entry, amount }))
   const tree = build(winners.map((w) => leaf(new Uint8Array(enc.encode(w.entry as Address)), w.amount)))

@@ -21,7 +21,7 @@ function Ticket({ l }: { l: League }) {
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T f="bold" style={[ink, { fontSize: 15 }]}>{STATUS[l.status]}</T>
-        <T f="bold" style={[ink, { fontSize: 15 }]}>{l.entryFee === '0' ? 'Free entry' : `Entry ${skr(l.entryFee)} SKR`}</T>
+        <T f="bold" style={[ink, { fontSize: 15 }]}>{l.entryFee === '0' ? 'Free entry, devnet' : `Entry ${skr(l.entryFee)} devnet SKR`}</T>
       </View>
       <T f="black" style={[ink, { fontSize: 44, lineHeight: 48, marginTop: 6 }]}>{l.name}</T>
       <T f="semi" style={[ink, { fontSize: 17, marginTop: 2 }]}>
@@ -101,7 +101,7 @@ export default function Home() {
       <Err e={leagues.error} />
 
       <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 10, alignSelf: 'flex-start' }}>
-        <T f="bold" style={{ fontSize: 17, color: C.silk }}>Got an invite? Scan its QR code</T>
+        <T f="bold" style={{ fontSize: 17, color: C.silk }}>Scan an invite or check any token</T>
       </Pressable>
     </ScrollView>
   )

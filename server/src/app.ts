@@ -54,7 +54,12 @@ app.get('/leagues/:id/results', async (c) => {
 
 // Token card: safety data and a 7-day chart. Draft-pool tokens come with their salary and tier; any other
 // Solana mint (scanned from a QR code) gets the same safety card.
-// ponytail: only valid base58 addresses reach CoinGecko and every call is cached; add a rate limit if scans get abused.
+// Scans of tokens outside the draft pool share the API key with the scoring snapshots, so they get a small
+// global budget per minute and misses are remembered: a flood of scans can't starve snapshot().
+// ponytail: per-instance counters; move to Redis/Upstash if we run many instances.
+const SCANS_PER_MIN = 30
+let scanWindow = 0, scans = 0
+const unknown = new Map<string, number>() // mint -> when CoinGecko said it has no such token
 app.get('/token/:addr', async (c) => {
   let t: string
   try {
@@ -63,8 +68,18 @@ app.get('/token/:addr', async (c) => {
     return c.json({ error: 'not a Solana token address' }, 400)
   }
   const card = (await q.leagues()).reverse().flatMap((l) => JSON.parse(l.universe) as Card[]).find((x) => x.token === t) ?? null
+  if (!card) {
+    if (Date.now() - (unknown.get(t) ?? 0) < 3_600_000) return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
+    const minute = Math.floor(Date.now() / 60_000)
+    if (minute !== scanWindow) (scanWindow = minute), (scans = 0)
+    if (++scans > SCANS_PER_MIN) return c.json({ error: 'Too many token checks right now. Try again in a minute.' }, 429)
+  }
   const info = await tokenCard(t)
-  if (!info.symbol && !card) return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
+  if (!info.symbol && !card) {
+    if (unknown.size > 5000) unknown.clear()
+    unknown.set(t, Date.now())
+    return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
+  }
   const pool = card?.pool ?? info.topPool
   return c.json({ ...info, chart: pool ? await poolOhlcv(pool, 7) : [], card })
 })

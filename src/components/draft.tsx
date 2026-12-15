@@ -33,8 +33,9 @@ function Spark({ ys }: { ys: number[] }) {
   )
 }
 
-function Detail({ c }: { c: Card }) {
-  const q = useQuery({ queryKey: ['token', c.token], queryFn: () => api.token(c.token, c.pool), staleTime: 300_000 })
+// Safety card for any Solana token: draft rows and the scanner both use it.
+export function Detail({ token }: { token: string }) {
+  const q = useQuery({ queryKey: ['token', token], queryFn: () => api.token(token), staleTime: 300_000 })
   if (q.isLoading) return <T style={{ fontSize: 15, color: C.dim, marginTop: 10 }}>Reading onchain data…</T>
   const d = q.data
   if (!d) return <Err e={q.error} />
@@ -43,7 +44,9 @@ function Detail({ c }: { c: Card }) {
       {bad ? '✕' : '✓'}  {label}
     </T>
   )
-  const facts = [d.holders ? `${Number(d.holders).toLocaleString('en-US')} holders` : null, `GT score ${d.gtScore ? Number(d.gtScore).toFixed(0) : 'n/a'}`, `FDV ${usd(c.fdv)}`].filter(Boolean)
+  const tr = d.trades24
+  const sellHeavy = !!tr && tr.sells > tr.buys * 1.5
+  const facts = [d.holders ? `${Number(d.holders).toLocaleString('en-US')} holders` : null, `GT score ${d.gtScore ? Number(d.gtScore).toFixed(0) : 'n/a'}`, d.card ? `FDV ${usd(d.card.fdv)}` : d.liq ? `Liquidity ${usd(d.liq)}` : null].filter(Boolean)
   return (
     <View style={{ marginTop: 12, gap: 4 }}>
       <T style={{ fontSize: 14, color: C.dim }}>Price, last 7 days</T>
@@ -51,6 +54,7 @@ function Detail({ c }: { c: Card }) {
       {flag(d.mintAuthority !== 'no', 'Mint authority revoked')}
       {flag(d.freezeAuthority !== 'no', 'Freeze authority revoked')}
       {d.top10Pct != null ? flag(d.top10Pct > 50, `Top 10 holders own ${Number(d.top10Pct).toFixed(0)}%`) : null}
+      {tr ? flag(sellHeavy, `Last 24h: ${tr.buys.toLocaleString('en-US')} buys, ${tr.sells.toLocaleString('en-US')} sells${sellHeavy ? ', heavy selling' : ''}`) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, marginTop: 4 }}>
         {facts.map((x) => <T key={x} style={{ fontSize: 15, color: C.dim }}>{x}</T>)}
       </View>
@@ -101,7 +105,7 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
         <Pressable onPress={() => setOpen(!open)} hitSlop={10} style={{ marginTop: 6, marginLeft: 54, alignSelf: 'flex-start' }} accessibilityRole="button">
           <T f="bold" style={{ fontSize: 15, color: C.silk }}>{open ? 'Hide details' : 'Check token safety'}</T>
         </Pressable>
-        {open ? <View style={{ marginLeft: 54 }}><Detail c={c} /></View> : null}
+        {open ? <View style={{ marginLeft: 54 }}><Detail token={c.token} /></View> : null}
       </View>
     </Pressable>
   )
