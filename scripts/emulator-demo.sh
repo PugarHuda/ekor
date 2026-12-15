@@ -59,11 +59,16 @@ adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
 scroll_to 'Lock team.*|.*over the salary cap|Pick .* more|Pick at least.*|At most.*'; shot draft-bottom
 tap 'Lock team.*' && wallet_ok sign; sleep 20; shot entered
 adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
+# League chat: every message is signed by the wallet.
+scroll_to 'Talk your picks up' && tap 'Talk your picks up' 3 && adb shell input text 'My%sfive%swill%soutlast%syours' && sleep 1 && tap 'Send' 3 && wallet_ok chat; sleep 8; shot chat
 adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Invite via QR' && sleep 3 && shot qr
 # What a scanned token QR opens (the camera can't see a QR in CI, so open the same route by deep link).
 adb shell am start -a android.intent.action.VIEW -d "ekor://token/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" $PKG >/dev/null; sleep 10; shot token-scan
 adb shell am start -a android.intent.action.VIEW -d "ekor://radar" $PKG >/dev/null; sleep 8; shot radar
 adb shell am start -a android.intent.action.VIEW -d "ekor://create" $PKG >/dev/null; sleep 4; shot create
+# A private head-to-head league for a friend: created on devnet, opens on its invite QR.
+tap 'Friday long shots' 3 && adb shell input text 'Demo%sduel' && adb shell input keyevent KEYCODE_BACK; sleep 1
+tap 'Head-to-head' 3; scroll_to 'Create league' && tap 'Create league' 3; sleep 18; shot league-created
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
 adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3

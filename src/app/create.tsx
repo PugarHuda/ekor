@@ -3,7 +3,7 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useWallet } from '../lib/wallet'
 import { api, FORMAT, type Format } from '../lib/api'
 import { Btn, C, Err, T } from '../components/ui'
 
@@ -29,7 +29,7 @@ function Choice({ on, label, onPress }: { on: boolean; label: string; onPress: (
 // A league for friends: private (reached by its QR or link), its own format, timing and length.
 export default function Create() {
   const insets = useSafeAreaInsets()
-  const { account, connect } = useMobileWallet()
+  const { account, connect } = useWallet()
   const [name, setName] = useState('')
   const [format, setFormat] = useState<Format>('top3')
   const [start, setStart] = useState(360)

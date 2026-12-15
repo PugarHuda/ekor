@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as Notifications from 'expo-notifications'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { AppIdentity, createSolanaDevnet, MobileWalletProvider } from '@wallet-ui/react-native-kit'
+import { createSolanaDevnet, MobileWalletProvider } from '@wallet-ui/react-native-kit'
+import { identity, SeekerWalletProvider } from '../lib/wallet'
 
-export const identity: AppIdentity = { name: 'Ekor', uri: 'https://github.com/PugarHuda/ekor', icon: 'favicon.png' }
 const devnet = createSolanaDevnet()
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
 
@@ -18,8 +18,10 @@ export default function Layout() {
   return (
     <QueryClientProvider client={queryClient}>
       <MobileWalletProvider cluster={devnet} identity={identity}>
+        <SeekerWalletProvider>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#0F3D2E' }, animation: 'slide_from_right' }} />
+        </SeekerWalletProvider>
       </MobileWalletProvider>
     </QueryClientProvider>
   )

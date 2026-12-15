@@ -650,8 +650,9 @@ async function expireDue() {
   }
 }
 
-// Badges for a settled league: Winner, Podium (top three) and Beat the Index, each a 1-of-1 NFT, at most 20 per league.
+// Badges for a settled weekly league: Winner, Podium (top three) and Beat the Index, each a 1-of-1 NFT, at most 20 per league.
 async function awardBadges(l: LeagueRow) {
+  if (l.private) return // only the public weekly leagues: a league of your own wallets must not farm oracle-paid NFTs
   const b = await board(l, l.end_ts)
   const valid = b.rows.filter((r) => !r.invalid)
   const earned: [string, BadgeKind][] = []
@@ -660,7 +661,7 @@ async function awardBadges(l: LeagueRow) {
     if (i < 3) earned.push([r.player, 'podium'])
     if (b.index && r.score > b.index.score) earned.push([r.player, 'index'])
   })
-  const name = l.private ? 'a private league' : l.name
+  const name = l.name
   for (const [player, kind] of earned.slice(0, 20)) {
     const row = await q.claimBadge(player, l.id, kind, name)
     if (row.mint) continue

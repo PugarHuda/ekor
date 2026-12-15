@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react'
 import { Linking, Pressable, RefreshControl, ScrollView, Share, TextInput, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useWallet } from '../../lib/wallet'
 import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { getBase64Decoder } from '@solana/kit'
 import Svg, { Line, Polyline } from 'react-native-svg'
+import NfcManager, { Ndef, NfcTech } from 'react-native-nfc-manager'
 import { rememberLeague } from '../../lib/store'
 import { pushActive, registerPush } from '../../lib/push'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
@@ -38,7 +39,7 @@ function ScoreChart({ id, k, entry }: { id: number; k?: string; entry: string })
 // Late swap: before the draft closes, replace one pick. Only replacements that keep the team legal are offered
 // (salary cap, one Fresh, at most two Established, not the bench token); the program stores the change.
 function LateSwap({ l, row, k, onDone }: { l: LeagueDetail; row: Row; k?: string; onDone: () => void }) {
-  const { account } = useMobileWallet()
+  const { account } = useWallet()
   const send = useSponsoredTx()
   const [slot, setSlot] = useState<number | null>(null)
   const cards = new Map(l.universe.map((c) => [c.token, c]))
@@ -97,7 +98,7 @@ function LateSwap({ l, row, k, onDone }: { l: LeagueDetail; row: Row; k?: string
 
 // Leagues with an entry fee: the fee is paid in (devnet) SKR from the player's wallet. The faucet tops it up.
 function EntryFee({ fee }: { fee: string }) {
-  const { account, connect } = useMobileWallet()
+  const { account, connect } = useWallet()
   const go = useMutation({ mutationFn: async () => api.faucet((account ?? (await connect())).address) })
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.deep, borderRadius: 10, padding: 12, marginBottom: 14 }}>
@@ -112,6 +113,30 @@ function EntryFee({ fee }: { fee: string }) {
         </Pressable>
       )}
     </View>
+  )
+}
+
+// Write the invite to an NFC tag: tapping a phone on it opens the league (Android dispatches ekor:// tags to Ekor).
+function NfcWrite({ link }: { link: string }) {
+  const write = useMutation({
+    mutationFn: async () => {
+      if (!(await NfcManager.isSupported())) throw new Error('This phone has no NFC.')
+      await NfcManager.start()
+      try {
+        await NfcManager.requestTechnology(NfcTech.Ndef, { alertMessage: 'Hold a tag to the back of the phone' })
+        await NfcManager.ndefHandler.writeNdefMessage(Ndef.encodeMessage([Ndef.uriRecord(link)]))
+      } finally {
+        await NfcManager.cancelTechnologyRequest().catch(() => {})
+      }
+    },
+  })
+  return (
+    <Pressable onPress={() => write.mutate()} disabled={write.isPending} accessibilityRole="button" hitSlop={8} style={{ marginTop: 10 }}>
+      <T f="bold" style={{ fontSize: 15, color: C.deep, textDecorationLine: 'underline' }}>
+        {write.isSuccess ? 'Written. Tap a phone on the tag to join.' : write.isPending ? 'Hold an NFC tag to the back of the phone…' : 'Write this invite to an NFC tag'}
+      </T>
+      {write.error ? <T style={{ fontSize: 13, color: C.deep }}>{write.error instanceof Error ? write.error.message : String(write.error)}</T> : null}
+    </Pressable>
   )
 }
 
@@ -202,7 +227,7 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places, league
 // Results can be challenged until the dispute window closes: a written reason and a 10-token bond,
 // refunded if the oracle upholds it. Claims wait while a challenge is open.
 function Dispute({ id, k, d, onDone }: { id: number; k?: string; d: NonNullable<LeagueDetail['dispute']>; onDone: () => void }) {
-  const { account, connect } = useMobileWallet()
+  const { account, connect } = useWallet()
   const send = useSponsoredTx()
   const [reason, setReason] = useState('')
   const [open, setOpen] = useState(false)
@@ -247,7 +272,7 @@ const ago = (ts: number) => {
 
 // League chat for the players in it. Each message is signed by the wallet (the server checks it), so nobody posts as you.
 function Chat({ id, k, me }: { id: number; k?: string; me: string }) {
-  const { signMessages } = useMobileWallet()
+  const { signMessages } = useWallet()
   const [text, setText] = useState('')
   const q = useQuery({ queryKey: ['chat', id], queryFn: () => api.chat(id, k), refetchInterval: 20_000 })
   const say = useMutation({
@@ -293,7 +318,7 @@ function Chat({ id, k, me }: { id: number; k?: string; me: string }) {
 
 // Push alerts are opt-in: one signature binds this phone to your wallet's rug and rank alerts.
 function PushOptIn({ me }: { me: string }) {
-  const { signMessages } = useMobileWallet()
+  const { signMessages } = useWallet()
   const on = useQuery({ queryKey: ['push', me], queryFn: () => pushActive(me) })
   const go = useMutation({ mutationFn: () => registerPush(me, signMessages), onSuccess: () => void on.refetch() })
   // Telegram: the wallet signs a one-time link, then the bot chat opens.
@@ -342,7 +367,7 @@ export default function LeagueScreen() {
   const id = Number(params.id)
   const k = params.k
   const insets = useSafeAreaInsets()
-  const { account } = useMobileWallet()
+  const { account } = useWallet()
   const send = useSponsoredTx()
   const [showQr, setShowQr] = useState(params.invite === '1') // a freshly created league opens on its QR
   const league = useQuery({ queryKey: ['league', id], queryFn: () => api.league(id, k), refetchInterval: 60_000 })
@@ -416,6 +441,7 @@ export default function LeagueScreen() {
             <View style={{ alignItems: 'center', backgroundColor: C.chalk, borderRadius: 10, padding: 20, marginBottom: 18, alignSelf: 'center' }}>
               <QRCode value={link} size={200} color={C.deep} backgroundColor={C.chalk} />
               <T f="semi" style={{ fontSize: 15, color: C.deep, marginTop: 10 }}>Scan with Ekor to join {l.name}</T>
+              <NfcWrite link={link} />
             </View>
           ) : null}
 

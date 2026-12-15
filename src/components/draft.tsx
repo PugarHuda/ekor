@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { Polyline } from 'react-native-svg'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useWallet } from '../lib/wallet'
 import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
@@ -107,7 +107,7 @@ function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; b
 }
 
 export function useDraft(league: LeagueDetail | undefined, onEntered: () => void, k?: string) {
-  const { account, connect } = useMobileWallet()
+  const { account, connect } = useWallet()
   const send = useSponsoredTx()
   const [picks, setPicks] = useState<string[]>([])
   const [bench, setBench] = useState<string | null>(null)

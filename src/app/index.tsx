@@ -2,7 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useWallet } from '../lib/wallet'
+import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
 import { useEffect } from 'react'
@@ -59,7 +60,7 @@ function Row({ l, k }: { l: League; k?: string }) {
 
 export default function Home() {
   const insets = useSafeAreaInsets()
-  const { account, connect, disconnect } = useMobileWallet()
+  const { account, connect, disconnect, onSeeker } = useWallet()
   const leagues = useQuery({ queryKey: ['leagues'], queryFn: api.leagues, refetchInterval: 30_000 })
   const sgt = useQuery({ queryKey: ['sgt', account?.address], queryFn: () => api.sgt(account!.address), enabled: !!account })
   const wallet = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn() })
@@ -103,7 +104,12 @@ export default function Home() {
         </T>
       ) : (
         <View style={{ marginBottom: 24 }}>
-          <Btn label="Connect wallet" onPress={() => wallet.mutate(connect)} busy={wallet.isPending} />
+          {onSeeker ? (
+            // On a Seeker: the device's own wallet, through Seeker Connect's native button.
+            <SeekerConnectButton onPress={() => wallet.mutate(connect)} theme="dark" style={{ height: 56 }} />
+          ) : (
+            <Btn label="Connect wallet" onPress={() => wallet.mutate(connect)} busy={wallet.isPending} />
+          )}
           <T style={{ fontSize: 15, color: C.dim, marginTop: 8 }}>Ekor pays the network fees, so an empty wallet can play.</T>
         </View>
       )}

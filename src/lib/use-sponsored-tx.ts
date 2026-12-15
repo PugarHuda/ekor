@@ -1,11 +1,11 @@
 import { getBase64Decoder, getBase64Encoder, getSignatureFromTransaction, getTransactionDecoder, getTransactionEncoder } from '@solana/kit'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useWallet } from './wallet'
 import { AppState } from 'react-native'
 
 // The server builds the transaction and signs it as fee payer, so players need no SOL.
 // The wallet adds the player's signature over Mobile Wallet Adapter; the app broadcasts.
 export function useSponsoredTx() {
-  const { signTransaction, client } = useMobileWallet()
+  const { signTransaction, client } = useWallet()
 
   return async (base64: string) => {
     const tx = getTransactionDecoder().decode(getBase64Encoder().encode(base64))
