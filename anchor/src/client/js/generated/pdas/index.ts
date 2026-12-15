@@ -9,4 +9,5 @@
 export * from './bench'
 export * from './challenge'
 export * from './entry'
+export * from './pending'
 export * from './verifiers'

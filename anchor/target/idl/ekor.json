@@ -13,6 +13,91 @@
   ],
   "instructions": [
     {
+      "name": "apply_verifiers",
+      "docs": [
+        "Apply a proposed verifier set once its timelock has passed (anyone can call it)."
+      ],
+      "discriminator": [
+        130,
+        208,
+        179,
+        68,
+        16,
+        234,
+        126,
+        88
+      ],
+      "accounts": [
+        {
+          "name": "verifiers",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "verifiers.authority",
+                "account": "Verifiers"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "verifiers.authority",
+                "account": "Verifiers"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_to",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "attest",
       "docs": [
         "A verifier confirms that the posted root matches the published snapshots and entries."
@@ -691,6 +776,110 @@
       ]
     },
     {
+      "name": "propose_verifiers",
+      "docs": [
+        "Propose a new verifier set; it applies only after a 3-day public timelock."
+      ],
+      "discriminator": [
+        139,
+        100,
+        143,
+        119,
+        236,
+        87,
+        148,
+        155
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "verifiers"
+          ]
+        },
+        {
+          "name": "verifiers",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  118,
+                  101,
+                  114,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "keys",
+          "type": {
+            "array": [
+              "pubkey",
+              3
+            ]
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "resolve_challenge",
       "docs": [
         "The oracle answers a challenge. Upheld: new results are posted, the dispute window restarts, the bond is refunded.",
@@ -1122,6 +1311,19 @@
       ]
     },
     {
+      "name": "PendingVerifiers",
+      "discriminator": [
+        219,
+        199,
+        29,
+        94,
+        127,
+        23,
+        250,
+        213
+      ]
+    },
+    {
       "name": "Verifiers",
       "discriminator": [
         15,
@@ -1285,6 +1487,11 @@
       "code": 6029,
       "name": "BadIndex",
       "msg": "Pick index out of range"
+    },
+    {
+      "code": 6030,
+      "name": "TimelockActive",
+      "msg": "The new verifier set is still in its timelock"
     }
   ],
   "types": [
@@ -1580,6 +1787,42 @@
       }
     },
     {
+      "name": "PendingVerifiers",
+      "docs": [
+        "A proposed replacement for an oracle's verifier set, applicable by anyone once `ready_at` has passed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "keys",
+            "type": {
+              "array": [
+                "pubkey",
+                3
+              ]
+            }
+          },
+          {
+            "name": "threshold",
+            "type": "u8"
+          },
+          {
+            "name": "ready_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "Verifiers",
       "docs": [
         "Independent checkers for an oracle's results: once set, prizes pay only when `threshold` of these keys",
@@ -1645,6 +1888,11 @@
       "name": "LEAGUE_SEED",
       "type": "bytes",
       "value": "[108, 101, 97, 103, 117, 101]"
+    },
+    {
+      "name": "PENDING_VERIFIERS_SEED",
+      "type": "bytes",
+      "value": "[112, 101, 110, 100, 105, 110, 103, 45, 118, 101, 114, 105, 102, 105, 101, 114, 115]"
     },
     {
       "name": "VERIFIERS_SEED",

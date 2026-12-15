@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './applyVerifiers'
 export * from './attest'
 export * from './claim'
 export * from './createLeague'
@@ -13,6 +14,7 @@ export * from './enter'
 export * from './expireChallenge'
 export * from './fund'
 export * from './openChallenge'
+export * from './proposeVerifiers'
 export * from './resolveChallenge'
 export * from './setBench'
 export * from './settle'

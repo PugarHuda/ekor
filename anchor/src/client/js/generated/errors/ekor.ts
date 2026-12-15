@@ -75,6 +75,8 @@ export const EKOR_ERROR__ROOT_MISMATCH = 0x178b // 6027
 export const EKOR_ERROR__SWAP_DUPLICATE = 0x178c // 6028
 /** BadIndex: Pick index out of range */
 export const EKOR_ERROR__BAD_INDEX = 0x178d // 6029
+/** TimelockActive: The new verifier set is still in its timelock */
+export const EKOR_ERROR__TIMELOCK_ACTIVE = 0x178e // 6030
 
 export type EkorError =
   | typeof EKOR_ERROR__ALREADY_CLAIMED
@@ -107,6 +109,7 @@ export type EkorError =
   | typeof EKOR_ERROR__SETTLEMENT_FINAL
   | typeof EKOR_ERROR__SGT_REQUIRED
   | typeof EKOR_ERROR__SWAP_DUPLICATE
+  | typeof EKOR_ERROR__TIMELOCK_ACTIVE
 
 let ekorErrorMessages: Record<EkorError, string> | undefined
 if (process.env['NODE_ENV'] !== 'production') {
@@ -141,6 +144,7 @@ if (process.env['NODE_ENV'] !== 'production') {
     [EKOR_ERROR__SETTLEMENT_FINAL]: `The dispute window has closed; results are final`,
     [EKOR_ERROR__SGT_REQUIRED]: `This league needs a Seeker Genesis Token`,
     [EKOR_ERROR__SWAP_DUPLICATE]: `That token is already in the team`,
+    [EKOR_ERROR__TIMELOCK_ACTIVE]: `The new verifier set is still in its timelock`,
   }
 }
 

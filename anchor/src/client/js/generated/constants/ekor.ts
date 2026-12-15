@@ -18,4 +18,8 @@ export const ENTRY_SEED: ReadonlyUint8Array = new Uint8Array([101, 110, 116, 114
 
 export const LEAGUE_SEED: ReadonlyUint8Array = new Uint8Array([108, 101, 97, 103, 117, 101])
 
+export const PENDING_VERIFIERS_SEED: ReadonlyUint8Array = new Uint8Array([
+  112, 101, 110, 100, 105, 110, 103, 45, 118, 101, 114, 105, 102, 105, 101, 114, 115,
+])
+
 export const VERIFIERS_SEED: ReadonlyUint8Array = new Uint8Array([118, 101, 114, 105, 102, 105, 101, 114, 115])
