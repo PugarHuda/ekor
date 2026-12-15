@@ -36,19 +36,24 @@ adb shell settings put system show_touches 1  # taps visible in the recording
 sleep 30  # let the launcher settle after boot
 adb install -r fakewallet.apk; adb install -r ekor.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
-adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/demo.mp4 & REC=$!
+# screenrecord stops at 180 s, so a second segment picks up where the first ends.
+adb shell 'screenrecord --bit-rate 6000000 /sdcard/demo1.mp4; screenrecord --bit-rate 6000000 /sdcard/demo2.mp4' & REC=$!
 T0=$(date +%s)  # marks.txt: seconds into demo.mp4 for each screenshot
 
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 12; shot home
 tap 'Connect wallet' && wallet_ok connect; sleep 5; shot connected
 tap 'Weekly League.*' ; sleep 6; shot league
 tap 'Check token safety' && sleep 6 && shot token-card
-tap 'Hide details'; sleep 1; tap 'Fresh' ; sleep 2; tap 'LIQ .*'; sleep 1
-tap 'Mid' ; sleep 2; sleep 1
-for i in 1 2 3 4; do
-  xy=$(dump | tr '>' '\n' | grep -E 'text="LIQ ' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
-  [ -n "$xy" ] && adb shell input tap $xy && sleep 1
-done
+tap 'Hide details'; sleep 1
+# The pinned draft bar hides the 3rd row, so take at most 2 visible rows per tier: 2 Fresh, 2 Mid, 1 Established.
+pick() { # pick <filter> <count>
+  tap "$1"; sleep 2
+  for i in $(seq 1 "$2"); do
+    xy=$(dump | tr '>' '\n' | grep -E 'text="LIQ ' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+    [ -n "$xy" ] && adb shell input tap $xy && sleep 1
+  done
+}
+pick 'Fresh' 2; pick 'Mid' 2; pick 'Established' 1
 adb shell input swipe 540 700 540 1900 300; sleep 1; shot team
 scroll_to 'Lock team.*|.*over the salary cap|Pick .* more|Pick at least.*|At most.*'; shot draft-bottom
 tap 'Lock team.*' && wallet_ok sign; sleep 20; shot entered
@@ -56,7 +61,7 @@ adb shell input swipe 540 800 540 1800 300; sleep 8; shot board
 adb shell input swipe 540 600 540 2000 300; sleep 1; tap 'Invite via QR' && sleep 3 && shot qr
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot home-screen
 
-adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
-adb pull /sdcard/demo.mp4 $OUT/demo.mp4
+adb shell pkill -INT screenrecord; sleep 3; adb shell pkill -INT screenrecord; wait $REC 2>/dev/null; sleep 3
+adb pull /sdcard/demo1.mp4 $OUT/demo1.mp4; adb pull /sdcard/demo2.mp4 $OUT/demo2.mp4
 adb logcat -d -s ReactNativeJS:V > $OUT/react-native.log
 ls -la $OUT
