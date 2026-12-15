@@ -81,6 +81,7 @@ export const api = {
   chat: (id: number, k?: string) => req<{ player: string; text: string; ts: number }[]>(`/leagues/${id}/chat${key(k)}`),
   say: (id: number, body: { player: string; text: string; ts: number; signed: string }, k?: string) =>
     req(`/leagues/${id}/chat${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
+  registerPush: (player: string, token: string) => req<{ ok: boolean; push: boolean }>('/push/register', { method: 'POST', body: JSON.stringify({ player, token }) }),
   sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 

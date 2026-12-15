@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
+import { registerPush } from '../lib/push'
+import { useEffect } from 'react'
 import { Btn, C, Err, T } from '../components/ui'
 
 const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
@@ -67,6 +69,9 @@ export default function Home() {
     queryFn: async () => (await Promise.all((await getMine()).map(async (m) => ({ l: await api.league(m.id, m.k).catch(() => null), k: m.k })))).filter((x) => x.l),
   })
   const st = record.data?.stats
+  useEffect(() => {
+    if (account) void registerPush(account.address)
+  }, [account?.address])
   const list = leagues.data ?? []
   const open = list.filter((l) => l.status === 'open')
   const rest = list.filter((l) => l.status !== 'open')

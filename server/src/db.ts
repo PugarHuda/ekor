@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS challenges (
 CREATE TABLE IF NOT EXISTS chat (
   league_id INTEGER NOT NULL, player TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_tokens (
+  token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_sent (
+  player TEXT NOT NULL, league_id INTEGER NOT NULL, what TEXT NOT NULL, PRIMARY KEY (player, league_id, what)
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -88,5 +94,15 @@ export const q = {
   chat: (id: number) => all<{ player: string; text: string; ts: number }>('SELECT player, text, ts FROM chat WHERE league_id = ? ORDER BY ts DESC LIMIT 50', [id]),
   say: (id: number, player: string, text: string, ts: number) => run('INSERT INTO chat (league_id, player, text, ts) VALUES (?, ?, ?, ?)', [id, player, text, ts]),
   lastSaidAt: async (id: number, player: string) => (await all<{ ts: number | null }>('SELECT MAX(ts) AS ts FROM chat WHERE league_id = ? AND player = ?', [id, player]))[0]?.ts ?? 0,
+  pushToken: (token: string, player: string) => run('INSERT OR REPLACE INTO push_tokens (token, player, at) VALUES (?, ?, ?)', [token, player, Date.now()]),
+  dropPushToken: (token: string) => run('DELETE FROM push_tokens WHERE token = ?', [token]),
+  pushTokens: () => all<{ token: string; player: string }>('SELECT token, player FROM push_tokens'),
+  // Each alert goes out once per player and league; `what` names it (drain:<token>, rank:<n>, settled).
+  pushOnce: async (player: string, league: number, what: string) => {
+    const before = await all('SELECT 1 FROM push_sent WHERE player = ? AND league_id = ? AND what = ?', [player, league, what])
+    if (before.length) return false
+    await run('INSERT OR IGNORE INTO push_sent (player, league_id, what) VALUES (?, ?, ?)', [player, league, what])
+    return true
+  },
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

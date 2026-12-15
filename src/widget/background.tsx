@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications'
 import * as TaskManager from 'expo-task-manager'
 import { requestWidgetUpdate } from 'react-native-android-widget'
 import { getFollowed, setFollowed } from '../lib/store'
+import { pushActive } from '../lib/push'
 import { EkorWidget, loadSnapshot } from './handler'
 
 // No push server: Android wakes this task about every 15 minutes, it refreshes the widget and
@@ -14,6 +15,7 @@ export async function refresh() {
   await requestWidgetUpdate({ widgetName: 'Ekor', renderWidget: () => <EkorWidget s={s} /> })
   const f = await getFollowed()
   if (!s || !f || s.rank < 1) return
+  if (await pushActive(f.player)) return // the server pushes this player's alerts
   // Rug alert: a pick whose pool has lost half its liquidity since the draft closed. Once per token.
   const draining = s.status === 'live' ? s.picks.filter((p) => p.kept < 50 && !f.alerted?.includes(p.token)) : []
   for (const p of draining)

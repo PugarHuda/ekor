@@ -8,6 +8,7 @@ import { buildUniverse, checkBench, checkLineup, randomTeam, RULES, type Card } 
 import { board, END_WINDOW, radar, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
 import { cardPng, type CardData } from './card.ts'
+import { pushEnabled, sendPush } from './push.ts'
 
 export const app = new Hono()
 app.use('*', cors())
@@ -351,6 +352,22 @@ app.post('/leagues/:id/chat', async (c) => {
   return c.json({ ok: true })
 })
 
+// The app registers its FCM device token for the wallet it plays with. Alerts carry no private data
+// (ranks and pool liquidity are public), so the token is not tied to a signature.
+app.post('/push/register', async (c) => {
+  const b = await c.req.json<{ player?: string; token?: string }>().catch(() => ({}) as any)
+  let player: string
+  try {
+    player = address(String(b.player))
+  } catch {
+    return c.json({ error: 'bad player' }, 400)
+  }
+  const token = String(b.token ?? '')
+  if (token.length < 20 || token.length > 4096) return c.json({ error: 'bad token' }, 400)
+  await q.pushToken(token, player)
+  return c.json({ ok: true, push: pushEnabled })
+})
+
 // Called by the app right after a successful enter, so the board updates before the next sync.
 app.post('/leagues/:id/sync', async (c) => {
   await syncEntries((await leagueOf(c)))
@@ -441,6 +458,36 @@ async function settleOne(l: LeagueRow, allowGaps = false) {
   console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
 }
 
+// Push alerts for players with a registered device: a pick losing half its liquidity, a new rank, a settled league.
+async function pushAlerts() {
+  if (!pushEnabled) return
+  const tokens = await q.pushTokens()
+  if (!tokens.length) return
+  const byPlayer = new Map<string, string[]>()
+  for (const t of tokens) byPlayer.set(t.player, [...(byPlayer.get(t.player) ?? []), t.token])
+  const send = async (player: string, title: string, body: string, league: number) => {
+    for (const token of byPlayer.get(player) ?? [])
+      if (!(await sendPush(token, title, body, { league: String(league) }).catch(() => true))) await q.dropPushToken(token)
+  }
+  for (const l of await q.leagues()) {
+    const st = await status(l)
+    if (st === 'open' || Date.now() > l.end_ts + 3 * 86_400_000) continue
+    const b = await board(l)
+    for (const [i, r] of b.rows.entries()) {
+      if (!byPlayer.has(r.player)) continue
+      if (st === 'live') {
+        for (const t of r.tokens.filter((t: { kept: number }) => t.kept < 50))
+          if (await q.pushOnce(r.player, l.id, `drain:${t.token}`))
+            await send(r.player, `${t.symbol} lost ${100 - t.kept}% of its liquidity`, t.kept < 20 ? `It counts as a rug now. ${l.name}` : `Below 20% it counts as a rug and costs 60 points. ${l.name}`, l.id)
+        if (await q.pushOnce(r.player, l.id, `rank:${i + 1}`) && i + 1 <= 3)
+          await send(r.player, `You're #${i + 1} in ${l.name}`, `${r.score.toFixed(1)} points${b.index ? `, Ekor Index ${b.index.score.toFixed(1)}` : ''}.`, l.id)
+      }
+      if (st === 'settled' && (await q.pushOnce(r.player, l.id, 'settled')))
+        await send(r.player, `${l.name} is settled`, `You finished #${i + 1}. Open Ekor to see the results${i < 3 ? ' and claim your prize' : ''}.`, l.id)
+    }
+  }
+}
+
 // A challenge the oracle didn't answer in time: close it so claims go ahead (results stand, bond refunded).
 async function expireDue() {
   for (const l of await q.leagues()) {
@@ -504,6 +551,7 @@ export async function tick() {
   })
   await step('settle', settleDue)
   await step('challenges', expireDue)
+  await step('push', pushAlerts)
   await step('rollover', rollover)
   return out
 }
