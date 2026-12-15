@@ -26,11 +26,14 @@ Scaffolded on 14 Dec 2026 from the official Solana Mobile template (`npx solana-
    - **Menengah** (mid) scores ×1.2
    - **Mapan** (established, FDV ≥ $50M) scores ×1
    
-   The salary grows with liquidity (8 to 30). A team is 5 tokens under a 90 cap, with at least 1 Fresh and at most 2 Mapan. The captain scores ×2.
+   The salary grows with liquidity and with trading heat (24h volume against liquidity), from 8 to 30. A team is 5 tokens under a 90 cap, with at least 1 Fresh and at most 2 Mapan. The captain scores ×2. Each row shows racecard **form figures**: up or down, day by day, for the last week.
+   
+   Optional **bench pick**: a sixth token with salary 12 or less. If one of your five gets rugged (under 20% of its liquidity left), the bench steps in for it, without the captain bonus. It is stored onchain in its own `Bench` account (`set_bench`).
 2. **Lock.** The player signs the `enter` transaction with Mobile Wallet Adapter. The picks are stored in an `Entry` account, so nobody can change them later, the server included. The server pays the network fee, so a new wallet can play.
 3. **Score.** Per token: half the price return (capped to −100…+200%), +30 if it kept half its liquidity, up to +40 for liquidity kept, −60 if 80% of the liquidity left. Start and end prices are medians of 15-minute snapshots (the first 2 hours after lock, the last 6 hours of the week), so one manipulated print can't swing a score.
 4. **Follow the week.** The board shows, for every pick, how much of its liquidity is still there and what share of teams picked it. The **Ekor Index**, the most liquid team the rules allow, sits among the standings as a benchmark (never ranked or paid), so you can see whether your picks beat simply buying depth. If one of your picks loses half its liquidity, your phone tells you.
-5. **Settle.** At the end, the oracle publishes the results JSON (start and end prices of every picked token, every score, the payouts) and posts its sha256 plus the merkle root of the payouts onchain. Every raw snapshot is public at `GET /leagues/:id/snapshots`, so anyone can re-run `server/src/score.ts`. The oracle refuses to settle while any picked token has an empty price window; only an admin can settle anyway, and the gaps are listed in the published results. A dispute window follows, during which the oracle can still correct the results. After it, winners claim with a merkle proof, and the program verifies the proof before it pays from the league vault.
+5. **Settle.** At the end, the oracle publishes the results JSON (start and end prices of every picked token, every score, the payouts) and posts its sha256 plus the merkle root of the payouts onchain. Every raw snapshot is public at `GET /leagues/:id/snapshots`, so anyone can re-run `server/src/score.ts`. The oracle refuses to settle while any picked token has an empty price window; only an admin can settle anyway, and the gaps are listed in the published results. A dispute window follows. Anyone can **challenge** the results onchain (`open_challenge`) with a 10-token bond and a written reason; claims wait until the oracle answers. Upheld: corrected results are posted, the window restarts and the bond is refunded. Rejected: the bond stays in the pot. The oracle has 2 days to answer; after that anyone can expire the challenge (`expire_challenge`), the results stand and the bond goes back, and corrections can never move the payout past 7 days after the league ends. After the window, winners claim with a merkle proof, and the program verifies the proof before it pays from the league vault. `server/scripts/devnet-challenge.ts` runs the whole path against devnet.
+6. **Play with friends.** Create a private league from the app in four formats: top three (60/30/10), winner takes all, 50/50 (the top half shares the pot) or a head-to-head duel. It gets a random invite key, carried by its QR code and share link; without it the league can't be opened, and only entries made through the key count. Players in a league get a chat, with every message signed by their wallet. Your record shows leagues played, best finish, top-three finishes, your weekly streak and badges (Winner, Podium, Beat the Index, Rug dodger).
 
 ## How the CoinGecko API is used
 
@@ -55,6 +58,9 @@ Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a 
 - **Seeker Genesis Token**: the program parses the Token-2022 `TokenGroupMember` extension of the SGT mint and checks that its group is the SGT group, and that the player holds it (`anchor/programs/ekor/src/sgt.rs`). The entry PDA is keyed by the SGT mint, so one Seeker gets one entry per league. Devnet has no SGT, so devnet leagues run with `require_sgt = false`, and the app checks the SGT on mainnet to show the badge.
 - **SKR**: league pots and entry fees are SPL tokens. On mainnet the mint is SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`). On devnet a 6-decimal stand-in mint plays its part.
 - **Home-screen widget and notifications**: an Android widget shows your rank and score. A background task (about every 15 min, no push server) refreshes it and posts a local notification when your rank changes, when one of your picks loses half its liquidity (a rug warning), or when the league settles.
+- **Rug Radar**: every token in the current draft pool, ranked by how much liquidity has left since the draft closed, with how many of each tier drained. Useful whether or not you play.
+- **Share cards and Blinks**: sharing your team posts a link that unfurls on X as a picture of your five (`/s/<league>/<entry>`, drawn server-side). Public leagues are also a Solana Action: `https://dial.to/?action=solana-action:https://ekor-api.vercel.app/actions/league/<id>&cluster=devnet` lets anyone enter from X with a quick pick or five tickers.
+- **NFC**: an NFC tag holding `ekor://league/<id>` opens the league when a phone taps it (any NFC writer app can write one).
 - **Camera**: scan a friend's league invite (`ekor://league/<id>`) to join, or scan any Solana token's QR code (a bare mint address or a `solana:` link with `spl-token`) to get its safety card before you buy or draft it: mint and freeze authority, top-10 holders, 24h buys against sells, GT score and a 7-day chart, plus whether it is in this week's draft pool.
 
 ## Repository
@@ -114,9 +120,16 @@ npx expo run:android
 
 The APK is built by `.github/workflows/apk.yml` and attached to each GitHub release.
 
+## Not built yet
+
+- **Push through FCM.** Rug and rank alerts come from a background task, so Android can delay them. Real push needs a Firebase project; the Google account used for this build is at its project limit.
+- **Mainnet.** Everything runs on devnet with a stand-in SKR mint. Mainnet needs a funded deploy and real SKR pots.
+- **Onchain badges and collectible scout cards.** Badges are computed from your record today, not minted.
+- **Writing NFC tags from the app.** Reading works through Android's tag dispatch.
+
 ## Trust model
 
-The oracle decides the scores, but it can't pick the winners in secret: the picks are onchain, every snapshot is published, and the results hash is onchain. Anyone can recompute the board and raise a mismatch during the dispute window, while the oracle can still correct the results; after the window they are final. A permissionless onchain challenge is on the roadmap. Funds only leave the vault through a merkle proof that matches the posted root.
+The oracle decides the scores, but it can't pick the winners in secret: the picks are onchain, every snapshot is published, and the results hash is onchain. Anyone can recompute the board and challenge it onchain during the dispute window with a bond; claims wait for the answer, and a silent oracle can't hold the pot (the challenge expires after 2 days, corrections stop 7 days after the end). Funds only leave the vault through a merkle proof that matches the posted root.
 
 ## License
 
