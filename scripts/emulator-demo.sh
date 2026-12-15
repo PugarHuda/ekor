@@ -37,6 +37,7 @@ sleep 30  # let the launcher settle after boot
 adb install -r fakewallet.apk; adb install -r ekor.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 # screenrecord stops at 180 s, so further segments pick up where the previous one ends.
+adb shell settings put system show_touches 1 # the recording shows every tap
 adb shell 'screenrecord --bit-rate 6000000 /sdcard/demo1.mp4; screenrecord --bit-rate 6000000 /sdcard/demo2.mp4; screenrecord --bit-rate 6000000 /sdcard/demo3.mp4' & REC=$!
 T0=$(date +%s)  # marks.txt: seconds into demo.mp4 for each screenshot
 
@@ -81,6 +82,9 @@ tap 'Friday long shots' 3 && adb shell input text 'Demo%sduel' && adb shell inpu
 tap 'Head-to-head' 3; tap '10 SKR' 3; scroll_to 'Create league' && tap 'Create league' 3 && wallet_ok create; sleep 18; shot league-created
 # The entry fee is paid in devnet SKR: the faucet tops the wallet up.
 scroll_to 'Get 100 SKR' && tap 'Get 100 SKR' 3 && wallet_ok faucet; sleep 10; shot faucet
+# A league that has locked: live scores, the race and the Ekor Index (LIVE_LEAGUE defaults to Weekly League #1).
+adb shell am start -a android.intent.action.VIEW -d "ekor://league/${LIVE_LEAGUE:-2}" $PKG >/dev/null; sleep 9; shot live-league
+adb shell input swipe 540 1800 540 900 900; sleep 4; shot live-board
 # Bahasa Indonesia: switch the language on the home screen, then back to English.
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
 scroll_to 'Bahasa Indonesia' && tap 'Bahasa Indonesia' 3 && sleep 2 && adb shell input swipe 540 600 540 1800 300 && sleep 1 && shot bahasa && scroll_to 'English' && tap 'English' 3

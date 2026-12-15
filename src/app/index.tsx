@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWallet } from '../lib/wallet'
 import { useLang } from '../lib/i18n'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
-import { api, countdown, FORMAT, short, skr, type League } from '../lib/api'
+import { actionMessage, api, countdown, FORMAT, short, skr, type League } from '../lib/api'
 import { getMine } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
+import { getBase64Decoder } from '@solana/kit'
 import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { SEEN_HOW } from './how'
@@ -56,6 +57,14 @@ function Ticket({ l }: { l: League }) {
 function ProCard({ me }: { me: string }) {
   const pro = useQuery({ queryKey: ['pro', me], queryFn: () => api.pro(me) })
   const send = useSponsoredTx()
+  const { signMessages } = useWallet()
+  // Devnet only: 100 SKR from the faucet, signed by the wallet, so Pro can be tried straight away.
+  const top = useMutation({
+    mutationFn: async () => {
+      const ts = Date.now()
+      return api.faucet({ player: me, ts, signed: getBase64Decoder().decode(await signMessages(actionMessage('faucet', me, ts))) })
+    },
+  })
   const buy = useMutation({
     mutationFn: async () => {
       const { tx } = await api.proTx(me)
@@ -75,10 +84,15 @@ function ProCard({ me }: { me: string }) {
       {p.active ? null : (
         <View style={{ marginTop: 12 }}>
           <Btn label="Get Ekor Pro" kind="ghost" onPress={() => buy.mutate()} busy={buy.isPending} />
-          <T style={{ fontSize: 13, color: C.mute, marginTop: 6 }}>Paid in devnet SKR. Short of SKR? Open a league with an entry fee and tap Get 100 SKR.</T>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <T style={{ fontSize: 14, color: C.mute }}>Paid in devnet SKR.</T>
+            <Pressable onPress={() => top.mutate()} disabled={top.isPending || top.isSuccess} hitSlop={10} accessibilityRole="button">
+              <T f="bold" style={{ fontSize: 15, color: C.silk }}>{top.isSuccess ? '100 devnet SKR are in your wallet.' : top.isPending ? 'Waiting for your wallet…' : 'Get 100 SKR'}</T>
+            </Pressable>
+          </View>
         </View>
       )}
-      <Err e={buy.error} />
+      <Err e={buy.error ?? top.error} />
     </View>
   )
 }
