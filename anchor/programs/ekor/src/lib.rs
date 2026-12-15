@@ -43,7 +43,7 @@ pub mod ekor {
     }
 
     /// Anyone can dispute posted results inside the dispute window by posting a bond. Claims wait for the oracle.
-    pub fn challenge(ctx: Context<OpenChallenge>, reason_hash: [u8; 32]) -> Result<()> {
+    pub fn open_challenge(ctx: Context<OpenChallenge>, reason_hash: [u8; 32]) -> Result<()> {
         instructions::challenge::handle(ctx, reason_hash)
     }
 

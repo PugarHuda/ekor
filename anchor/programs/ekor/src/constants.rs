@@ -16,6 +16,9 @@ pub const CHALLENGE_BOND: u64 = 10;
 /// The oracle must answer a challenge within this time. After it, anyone can expire the challenge: the posted
 /// results stand and the bond goes back, so a silent oracle can't freeze the pot.
 pub const RESOLVE_SECS: i64 = 2 * 24 * 3600;
+/// Upheld challenges restart the dispute window, but never past this long after the league ends,
+/// so a run of challenges can't hold the pot forever.
+pub const MAX_SETTLE_DELAY: i64 = 7 * 24 * 3600;
 pub const MAX_PROOF: usize = 20;
 
 /// Seeker Genesis Token collection (Token-2022 group). One SGT per Seeker device.

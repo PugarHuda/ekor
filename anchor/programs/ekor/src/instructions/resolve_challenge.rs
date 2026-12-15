@@ -31,6 +31,7 @@ pub fn handle(ctx: Context<ResolveChallenge>, upheld: bool, root: [u8; 32], resu
     if upheld {
         // Corrected results, and a fresh dispute window so the correction can be checked too.
         let now = Clock::get()?.unix_timestamp;
+        require!(now < ctx.accounts.league.end_ts + MAX_SETTLE_DELAY, EkorError::CorrectionTooLate);
         {
             let league = &mut ctx.accounts.league;
             league.root = root;

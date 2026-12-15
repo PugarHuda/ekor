@@ -48,4 +48,6 @@ pub enum EkorError {
     ResolveTooLate,
     #[msg("The oracle still has time to answer this challenge")]
     ResolveNotDue,
+    #[msg("Too late to correct these results; they stand")]
+    CorrectionTooLate,
 }

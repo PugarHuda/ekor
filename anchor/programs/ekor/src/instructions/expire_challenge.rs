@@ -28,6 +28,7 @@ pub struct ExpireChallenge<'info> {
 
 pub fn handle(ctx: Context<ExpireChallenge>) -> Result<()> {
     let a = &ctx.accounts;
+    require!(!a.challenge.resolved, EkorError::AlreadyResolved);
     require!(Clock::get()?.unix_timestamp >= a.challenge.opened_at + RESOLVE_SECS, EkorError::ResolveNotDue);
     let id = a.league.id.to_le_bytes();
     let seeds: &[&[u8]] = &[LEAGUE_SEED, a.league.authority.as_ref(), &id, &[a.league.bump]];
