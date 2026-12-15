@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, getPublicKeyFromAddress, signatureBytes, verifySignature, type Address } from '@solana/kit'
@@ -364,7 +364,10 @@ app.post('/push/register', async (c) => {
   }
   const token = String(b.token ?? '')
   if (!/^[\w:-]{20,4096}$/.test(token)) return c.json({ error: 'bad token' }, 400) // FCM tokens: letters, digits, _ - :
-  await q.pushToken(token, player, c.req.header('x-real-ip') ?? 'local')
+  // Store only a keyed hash of the network address: enough to cap registrations, useless to anyone else.
+  const net = createHmac('sha256', process.env.ADMIN_TOKEN ?? 'ekor').update(c.req.header('x-real-ip') ?? 'local').digest('hex').slice(0, 16)
+  if ((await q.pushTokenCount(player)) >= 10) return c.json({ error: 'too many devices for this wallet' }, 429) // hard cap, no eviction
+  await q.pushToken(token, player, net)
   return c.json({ ok: true, push: pushEnabled })
 })
 
