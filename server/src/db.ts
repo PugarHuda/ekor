@@ -25,20 +25,26 @@ CREATE TABLE IF NOT EXISTS challenges (
 CREATE TABLE IF NOT EXISTS chat (
   league_id INTEGER NOT NULL, player TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS chat_once ON chat (league_id, player, ts);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
 `)
 
 // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error just means done.
-const migrated = ready.then(() =>
-  Promise.all(
-    ["ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'", 'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE leagues ADD COLUMN creator TEXT', 'ALTER TABLE leagues ADD COLUMN invite TEXT', 'ALTER TABLE entries ADD COLUMN bench TEXT'].map((sql) =>
-      client.execute(sql).catch(() => null),
-    ),
-  ),
-)
+const MIGRATIONS = [
+  "ALTER TABLE leagues ADD COLUMN format TEXT NOT NULL DEFAULT 'top3'",
+  'ALTER TABLE leagues ADD COLUMN private INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE leagues ADD COLUMN creator TEXT',
+  'ALTER TABLE leagues ADD COLUMN invite TEXT',
+  'ALTER TABLE entries ADD COLUMN bench TEXT',
+  // One row per signed chat message; duplicates removed first so the index can always be built.
+  'DELETE FROM chat WHERE rowid NOT IN (SELECT MIN(rowid) FROM chat GROUP BY league_id, player, ts)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS chat_once ON chat (league_id, player, ts)',
+]
+// In order, each on its own: a step that already ran (duplicate column) or fails never blocks the app.
+const migrated = ready.then(async () => {
+  for (const sql of MIGRATIONS) await client.execute(sql).catch(() => null)
+})
 
 async function all<T>(sql: string, args: (string | number | null)[] = []) {
   await migrated
