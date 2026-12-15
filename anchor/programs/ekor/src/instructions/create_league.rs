@@ -46,7 +46,7 @@ pub struct CreateLeague<'info> {
 
 pub fn handle(ctx: Context<CreateLeague>, args: CreateLeagueArgs) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
-    require!(now < args.lock_ts && args.lock_ts < args.end_ts && args.dispute_secs >= 0, EkorError::BadSchedule);
+    require!(now < args.lock_ts && args.lock_ts < args.end_ts && (60..=7 * 24 * 3600).contains(&args.dispute_secs), EkorError::BadSchedule);
 
     ctx.accounts.league.set_inner(League {
         authority: ctx.accounts.authority.key(),

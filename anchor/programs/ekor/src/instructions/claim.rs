@@ -45,8 +45,9 @@ pub fn handle(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<
     if !vs.data_is_empty() {
         require_keys_eq!(*vs.owner, crate::ID, EkorError::BadVerifiers);
         let v = Verifiers::try_deserialize(&mut &vs.try_borrow_data()?[..])?;
-        // Only settlements after the set existed need it; earlier leagues were settled under the old rules.
-        if league.settled_at >= v.since {
+        // Only results that were already final before the set existed are exempt; a root that could still
+        // change after `since` needs attestations, even if the league was first settled earlier.
+        if league.settled_at + league.dispute_secs > v.since {
             require!(attested(league, &v, ctx.remaining_accounts)? >= v.threshold, EkorError::NotAttested);
         }
     }

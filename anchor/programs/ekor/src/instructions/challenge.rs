@@ -34,7 +34,7 @@ pub fn handle(ctx: Context<OpenChallenge>, reason_hash: [u8; 32]) -> Result<()> 
 
     let a = &ctx.accounts;
     let bond = CHALLENGE_BOND
-        .checked_mul(10u64.pow(a.mint.decimals as u32))
+        .checked_mul(10u64.checked_pow(a.mint.decimals as u32).ok_or(EkorError::BondOverflow)?)
         .ok_or(EkorError::BondOverflow)?;
     transfer_checked(
         CpiContext::new(

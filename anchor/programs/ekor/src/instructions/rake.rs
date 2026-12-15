@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked};
 
-use crate::{constants::*, error::EkorError, state::{League, Rake}};
+use crate::{constants::*, error::EkorError, instructions::settle::open_challenge_check, state::{League, Rake}};
 
 /// Ekor's cut of a paid league: at most RAKE_BPS of the entry fees (never of a sponsor's or the house's pot),
 /// taken once, after the results are posted and before anyone can claim. The Rake PDA makes a second call fail.
@@ -16,8 +16,12 @@ pub struct TakeRake<'info> {
     pub mint: InterfaceAccount<'info, Mint>,
     #[account(mut)]
     pub vault: InterfaceAccount<'info, TokenAccount>,
-    #[account(mut, token::mint = mint, token::token_program = token_program)]
+    /// Ekor's own token account: the oracle's, nobody else's.
+    #[account(mut, token::mint = mint, token::authority = authority, token::token_program = token_program)]
     pub treasury: InterfaceAccount<'info, TokenAccount>,
+    /// CHECK: the league's challenge PDA; no rake while a challenge is open.
+    #[account(seeds = [CHALLENGE_SEED, league.key().as_ref()], bump)]
+    pub challenge: UncheckedAccount<'info>,
     pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
@@ -30,6 +34,7 @@ pub fn handle(ctx: Context<TakeRake>) -> Result<()> {
     let league = &ctx.accounts.league;
     let now = Clock::get()?.unix_timestamp;
     require!(league.settled_at != 0 && now < league.settled_at + league.dispute_secs, EkorError::NotFinal);
+    open_challenge_check(&ctx.accounts.challenge)?;
     let amount = max_rake(league.entries, league.entry_fee).ok_or(EkorError::Overflow)?;
     let r = &mut ctx.accounts.rake;
     r.league = league.key();
