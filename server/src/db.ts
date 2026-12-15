@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS invited (
 CREATE TABLE IF NOT EXISTS challenges (
   league_id INTEGER NOT NULL, player TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat (
+  league_id INTEGER NOT NULL, player TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS results (
   league_id INTEGER PRIMARY KEY, root TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, tx TEXT
 );
@@ -75,5 +78,7 @@ export const q = {
   result: async (id: number) => (await all<ResultRow>('SELECT * FROM results WHERE league_id = ?', [id]))[0],
   addChallengeReason: (id: number, player: string, reason: string) => run('INSERT INTO challenges (league_id, player, reason, at) VALUES (?, ?, ?, ?)', [id, player, reason, Date.now()]),
   replaceResult: (id: number, r: ResultRow) => run('UPDATE results SET root = ?, body = ?, hash = ?, tx = ? WHERE league_id = ?', [r.root, r.body, r.hash, r.tx, id]),
+  chat: (id: number) => all<{ player: string; text: string; ts: number }>('SELECT player, text, ts FROM chat WHERE league_id = ? ORDER BY ts DESC LIMIT 50', [id]),
+  say: (id: number, player: string, text: string, ts: number) => run('INSERT INTO chat (league_id, player, text, ts) VALUES (?, ?, ?, ?)', [id, player, text, ts]),
   addResult: (id: number, r: ResultRow) => run('INSERT INTO results (league_id, root, body, hash, tx) VALUES (?, ?, ?, ?, ?)', [id, r.root, r.body, r.hash, r.tx]),
 }

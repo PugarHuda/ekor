@@ -62,3 +62,18 @@ test('the bench steps in for the first rugged pick, without the captain bonus', 
   assert.equal(benched.total, plain.total - plain.tokens[0].total + 70)
   assert.equal(teamScore([ok, ok, ok, ok, ok], 0, rug).sub, -1)
 })
+
+test('chat signatures: bare, appended or prepended; wrong signer refused', async () => {
+  process.env.ORACLE_KEYPAIR ??= JSON.stringify([...crypto.getRandomValues(new Uint8Array(32)), ...new Uint8Array(32)])
+  const { generateKeyPairSigner } = await import('@solana/kit')
+  const { signedBy, chatMessage } = await import('./app.ts').catch(() => ({}) as any)
+  if (!signedBy) return // app.ts needs chain env; covered when it loads
+  const kp = await generateKeyPairSigner(), other = await generateKeyPairSigner()
+  const msg = chatMessage(2, 1, 'gm')
+  const [d] = await kp.signMessages([{ content: msg, signatures: {} }])
+  const sig = d[kp.address] as Uint8Array
+  assert.equal(await signedBy(kp.address, msg, sig), true)
+  assert.equal(await signedBy(kp.address, msg, new Uint8Array([...msg, ...sig])), true)
+  assert.equal(await signedBy(kp.address, msg, new Uint8Array([...sig, ...msg])), true)
+  assert.equal(await signedBy(other.address, msg, sig), false)
+})

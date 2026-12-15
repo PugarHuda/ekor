@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { API, api, countdown, FORMAT, short, skr, splitFor, type Board, type LeagueDetail, type Row, type TokenScore } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
+import { getBase64Decoder } from '@solana/kit'
 import { rememberLeague } from '../../lib/store'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
 import { Attribution, Btn, C, Err, T } from '../../components/ui'
@@ -130,6 +131,57 @@ function Dispute({ id, k, d, onDone }: { id: number; k?: string; d: NonNullable<
           <T f="bold" style={{ fontSize: 16, color: C.silk }}>Think something's wrong? Challenge the results</T>
         </Pressable>
       )}
+    </View>
+  )
+}
+
+const ago = (ts: number) => {
+  const m = Math.round((Date.now() - ts) / 60_000)
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
+}
+
+// League chat for the players in it. Each message is signed by the wallet (the server checks it), so nobody posts as you.
+function Chat({ id, k, me }: { id: number; k?: string; me: string }) {
+  const { signMessages } = useMobileWallet()
+  const [text, setText] = useState('')
+  const q = useQuery({ queryKey: ['chat', id], queryFn: () => api.chat(id, k), refetchInterval: 20_000 })
+  const say = useMutation({
+    mutationFn: async () => {
+      const ts = Date.now()
+      const t = text.trim()
+      const signed = await signMessages(new TextEncoder().encode(`Ekor chat\nleague:${id}\nts:${ts}\n${t}`))
+      await api.say(id, { player: me, text: t, ts, signed: getBase64Decoder().decode(signed) }, k)
+    },
+    onSuccess: () => {
+      setText('')
+      void q.refetch()
+    },
+  })
+  return (
+    <View style={{ marginTop: 22 }}>
+      <T f="display" style={{ fontSize: 26, marginBottom: 6 }}>Chat</T>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput value={text} onChangeText={setText} maxLength={280} placeholder="Talk your picks up" placeholderTextColor={C.mute} accessibilityLabel="Message"
+          style={{ flex: 1, backgroundColor: C.deep, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: C.chalk, fontSize: 16, fontFamily: 'BarlowSemiCondensed_500Medium' }} />
+        <Pressable onPress={() => say.mutate()} disabled={!text.trim() || say.isPending} accessibilityRole="button"
+          style={{ backgroundColor: text.trim() ? C.silk : C.rail, borderRadius: 8, paddingHorizontal: 16, justifyContent: 'center' }}>
+          <T f="bold" style={{ fontSize: 16, color: text.trim() ? C.deep : C.dim }}>{say.isPending ? 'Signing…' : 'Send'}</T>
+        </Pressable>
+      </View>
+      <T style={{ fontSize: 13, color: C.mute, marginTop: 4 }}>Messages are signed by your wallet, so nobody can post as you.</T>
+      <Err e={say.error} />
+      <View style={{ marginTop: 10, gap: 10 }}>
+        {q.data?.map((m, i) => (
+          <View key={`${m.ts}-${i}`}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <T f="bold" style={{ fontSize: 15, color: m.player === me ? C.silk : C.chalk }}>{m.player === me ? 'You' : short(m.player)}</T>
+              <T style={{ fontSize: 14, color: C.mute }}>{ago(m.ts)}</T>
+            </View>
+            <T style={{ fontSize: 16, lineHeight: 21 }}>{m.text}</T>
+          </View>
+        ))}
+        {q.data && !q.data.length ? <T style={{ fontSize: 15, color: C.dim }}>No messages yet. Say how your five will do.</T> : null}
+      </View>
     </View>
   )
 }
@@ -267,6 +319,7 @@ export default function LeagueScreen() {
                 ))}
                 {index && rows.every((r) => r.score >= index.score) ? <IndexRow index={index} owned={owned} /> : null}
               </View>
+              {mine >= 0 && account ? <Chat id={id} k={k} me={account.address} /> : null}
               {!rows.length ? <T style={{ color: C.dim, fontSize: 16, marginTop: 8 }}>Nobody has entered yet. Share the league to fill it.</T> : null}
               <Err e={board.error} />
             </>

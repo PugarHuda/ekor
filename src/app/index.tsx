@@ -121,6 +121,15 @@ export default function Home() {
               </View>
             ))}
           </View>
+          {record.data?.badges.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {record.data.badges.map((b) => (
+                <View key={b} style={{ borderWidth: 1.5, borderColor: C.silk, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 }}>
+                  <T f="bold" style={{ fontSize: 14, color: C.silk }}>{b}</T>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
 

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { address, type Address } from '@solana/kit'
+import { address, getPublicKeyFromAddress, signatureBytes, verifySignature, type Address } from '@solana/kit'
 import { q, type Format, type LeagueRow } from './db.ts'
 import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
 import { buildUniverse, checkBench, checkLineup, randomTeam, RULES, type Card } from './universe.ts'
@@ -87,13 +87,21 @@ app.get('/players/:addr', async (c) => {
     if (!entries.some((e) => e.player === player)) continue
     const b = await board(l)
     const i = b.rows.findIndex((r) => r.player === player)
-    played.push({ ...(await view(l)), rank: i + 1, of: b.rows.length, score: b.rows[i].score, vsIndex: b.index ? Math.round((b.rows[i].score - b.index.score) * 10) / 10 : null })
+    played.push({ ...(await view(l)), rank: i + 1, of: b.rows.length, score: b.rows[i].score, vsIndex: b.index ? Math.round((b.rows[i].score - b.index.score) * 10) / 10 : null, rugs: b.rows[i].tokens.filter((t: { kept: number }) => t.kept < 20).length })
   }
   const done = played.filter((p) => p.status === 'settled' || p.status === 'ended')
   const weekly = leagues.filter((l) => !l.private && l.lock_ts <= Date.now())
   let streak = 0 // consecutive weekly leagues entered, counting back from the latest one that has locked
   for (const l of weekly) if (played.some((p) => p.id === l.id)) streak++; else break
-  return c.json({ player, played, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak } })
+  // Badges are earned in finished leagues only.
+  const badges = [
+    done.some((p) => p.rank === 1) && 'Winner',
+    done.some((p) => p.rank <= 3) && 'Podium',
+    done.some((p) => (p.vsIndex ?? -1) > 0) && 'Beat the Index',
+    done.some((p) => p.rugs === 0) && 'Rug dodger',
+    streak >= 3 && `${streak}-week streak`,
+  ].filter(Boolean)
+  return c.json({ player, played, stats: { leagues: played.length, best: done.length ? Math.min(...done.map((p) => p.rank)) : null, podiums: done.filter((p) => p.rank <= 3).length, streak }, badges })
 })
 app.get('/leagues/:id', async (c) => {
   const l = (await leagueOf(c))
@@ -312,6 +320,33 @@ app.post('/actions/league/:id', async (c) => {
   const symbols = team!.picks.map((p) => universe.find((u) => u.token === p)!.symbol).join(', ')
   const transaction = await chain.enterTx(address(l.address!), address(player), team!.picks.map((p) => address(p)), team!.captain)
   return c.json({ type: 'transaction', transaction, message: `Entered ${l.name} with ${symbols} (captain ${symbols.split(', ')[0]}). Open Ekor to follow your team.` }, 200, actionHeaders)
+})
+
+// League chat, for players in the league. Each message is signed by the player's wallet over
+// "Ekor chat / league / time / text", so nobody can post as someone else or replay an old message.
+// Wallets return a signed payload: the bare 64-byte signature, or the message with the signature before or after it.
+export async function signedBy(player: string, msg: Uint8Array, payload: Uint8Array) {
+  const key = await getPublicKeyFromAddress(address(player))
+  const candidates = payload.length === 64 ? [payload] : [payload.slice(0, 64), payload.slice(-64)]
+  for (const sig of candidates) if (await verifySignature(key, signatureBytes(sig), msg).catch(() => false)) return true
+  return false
+}
+export const chatMessage = (league: number, ts: number, text: string) => new TextEncoder().encode(`Ekor chat\nleague:${league}\nts:${ts}\n${text}`)
+const lastSaid = new Map<string, number>()
+app.get('/leagues/:id/chat', async (c) => c.json(await q.chat((await leagueOf(c)).id)))
+app.post('/leagues/:id/chat', async (c) => {
+  const l = await leagueOf(c)
+  const b = await c.req.json<{ player: string; text: string; ts: number; signed: string }>().catch(() => null)
+  const text = String(b?.text ?? '').trim().slice(0, 280)
+  if (!b || !text) return c.json({ error: 'say something' }, 400)
+  if (Math.abs(Date.now() - Number(b.ts)) > 5 * 60_000) return c.json({ error: 'message too old, send it again' }, 400)
+  if (!(await q.entries(l.id)).some((e) => e.player === b.player)) return c.json({ error: 'only players in this league can chat' }, 403)
+  if (Date.now() - (lastSaid.get(b.player) ?? 0) < 10_000) return c.json({ error: 'one message every 10 seconds' }, 429)
+  if (!(await signedBy(b.player, chatMessage(l.id, Number(b.ts), text), new Uint8Array(Buffer.from(String(b.signed), 'base64')))))
+    return c.json({ error: 'signature does not match' }, 401)
+  lastSaid.set(b.player, Date.now())
+  await q.say(l.id, b.player, text, Number(b.ts))
+  return c.json({ ok: true })
 })
 
 // Called by the app right after a successful enter, so the board updates before the next sync.

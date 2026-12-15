@@ -28,7 +28,7 @@ export const FORMAT: Record<Format, { label: string; pays: string }> = {
   duel: { label: 'Head-to-head', pays: 'one on one, winner takes all' },
 }
 export type Played = League & { rank: number; of: number; score: number; vsIndex: number | null }
-export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number } }
+export type Profile = { player: string; played: Played[]; stats: { leagues: number; best: number | null; podiums: number; streak: number }; badges: string[] }
 // dispute: once settled, when results become final and whether someone has challenged them.
 export type LeagueDetail = League & { pot: string; universe: Card[]; dispute: { until: number; challenge: { challenger: string; openedAt: number; resolved: boolean } | null } | null }
 export type TokenScore = { token: string; symbol: string; total: number; ret: number; kept: number }
@@ -78,6 +78,9 @@ export const api = {
     req<{ tx: string; amount: string }>(`/leagues/${id}/claim-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   challengeTx: (id: number, body: { player: string; reason: string }, k?: string) =>
     req<{ tx: string }>(`/leagues/${id}/challenge-tx${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
+  chat: (id: number, k?: string) => req<{ player: string; text: string; ts: number }[]>(`/leagues/${id}/chat${key(k)}`),
+  say: (id: number, body: { player: string; text: string; ts: number; signed: string }, k?: string) =>
+    req(`/leagues/${id}/chat${key(k)}`, { method: 'POST', body: JSON.stringify(body) }),
   sync: (id: number, k?: string) => req(`/leagues/${id}/sync${key(k)}`, { method: 'POST' }),
 }
 
