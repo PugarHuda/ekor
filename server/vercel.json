@@ -31,5 +31,8 @@
       "schedule": "*/15 * * * *",
       "function": "api/tick"
     }
+  },
+  "git": {
+    "deploymentEnabled": false
   }
 }
