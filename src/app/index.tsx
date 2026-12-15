@@ -1,40 +1,54 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, countdown, short, skr, type League } from '../lib/api'
-import { Attribution, Btn, Err } from '../components/ui'
+import { Attribution, Btn, C, Err, T } from '../components/ui'
 
-const STATUS: Record<League['status'], { label: string; cls: string }> = {
-  open: { label: 'Draft open', cls: 'text-[#B6F36B]' },
-  live: { label: '● LIVE', cls: 'text-[#FF6B6B]' },
-  ended: { label: 'Settling', cls: 'text-[#F5C451]' },
-  settled: { label: 'Settled', cls: 'text-[#8A968D]' },
-}
+const STATUS: Record<League['status'], string> = { open: 'Draft open', live: 'Running now', ended: 'Settling', settled: 'Settled' }
+const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`
+const timing = (l: League) => (l.status === 'open' ? `Locks in ${countdown(l.lockTs)}` : l.status === 'live' ? `Ends in ${countdown(l.endTs)}` : STATUS[l.status])
 
-
-function LeagueRow({ l }: { l: League }) {
-  const s = STATUS[l.status]
-  const when = l.status === 'open' ? `Locks in ${countdown(l.lockTs)}` : l.status === 'live' ? `Ends in ${countdown(l.endTs)}` : ''
+// The league you can still draft into is printed as a yellow ticket; everything else stays quiet on the turf.
+function Ticket({ l }: { l: League }) {
+  const ink = { color: C.deep }
   return (
     <Pressable
       onPress={() => router.push(`/league/${l.id}`)}
-      className="bg-[#141A16] rounded-3xl p-5 mb-3 border border-[#222B25] active:opacity-80"
       accessibilityRole="button"
+      style={({ pressed }) => ({ backgroundColor: pressed ? '#F0BE26' : C.silk, borderRadius: 6, padding: 20, marginBottom: 14 })}
     >
-      <View className="flex-row justify-between items-center mb-2">
-        <Text className={`text-xs font-bold tracking-wider ${s.cls}`}>{s.label}</Text>
-        <Text className="text-xs text-[#8A968D]">{l.entries} players</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <T f="bold" style={[ink, { fontSize: 15 }]}>{STATUS[l.status]}</T>
+        <T f="bold" style={[ink, { fontSize: 15 }]}>{l.entryFee === '0' ? 'Free entry' : `Entry ${skr(l.entryFee)} SKR`}</T>
       </View>
-      <Text className="text-xl font-extrabold text-[#F2F5F0]">{l.name}</Text>
-      <View className="flex-row justify-between mt-2">
-        <Text className="text-sm text-[#8A968D]">{when}</Text>
-        <Text className="text-sm text-[#8A968D]">
-          {l.entryFee === '0' ? 'Free' : `Entry ${skr(l.entryFee)} SKR`}
-          {l.requireSgt ? ' · Seeker only' : ''}
-        </Text>
+      <T f="black" style={[ink, { fontSize: 44, lineHeight: 48, marginTop: 6 }]}>{l.name}</T>
+      <T f="semi" style={[ink, { fontSize: 17, marginTop: 2 }]}>
+        The top three split the pot 60/30/10{l.requireSgt ? '. Seeker owners only' : ''}
+      </T>
+      <View style={{ height: 1.5, backgroundColor: 'rgba(10,44,33,0.25)', marginVertical: 14 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <T f="bold" style={[ink, { fontSize: 17 }]}>{timing(l)}</T>
+        <T f="semi" style={[ink, { fontSize: 15 }]}>{players(l.entries)}</T>
       </View>
+      <T f="bold" style={[ink, { fontSize: 18, marginTop: 14 }]}>{l.status === 'open' ? 'Draft your five' : 'See the standings'}</T>
+    </Pressable>
+  )
+}
+
+function Row({ l }: { l: League }) {
+  return (
+    <Pressable
+      onPress={() => router.push(`/league/${l.id}`)}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ paddingVertical: 14, borderTopWidth: 1, borderColor: C.rail, opacity: pressed ? 0.7 : 1 })}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T f="display" style={{ fontSize: 24 }}>{l.name}</T>
+        <T f="semi" style={{ fontSize: 15, color: C.dim }}>{players(l.entries)}</T>
+      </View>
+      <T style={{ fontSize: 15, color: C.dim, marginTop: 2 }}>{timing(l)}</T>
     </Pressable>
   )
 }
@@ -45,49 +59,50 @@ export default function Home() {
   const leagues = useQuery({ queryKey: ['leagues'], queryFn: api.leagues, refetchInterval: 30_000 })
   const sgt = useQuery({ queryKey: ['sgt', account?.address], queryFn: () => api.sgt(account!.address), enabled: !!account })
   const wallet = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn() })
+  const list = leagues.data ?? []
+  const open = list.filter((l) => l.status === 'open')
+  const rest = list.filter((l) => l.status !== 'open')
 
   return (
     <ScrollView
-      className="flex-1 bg-[#0B0F0C]"
-      contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
-      refreshControl={<RefreshControl refreshing={leagues.isRefetching} onRefresh={() => void leagues.refetch()} tintColor="#B6F36B" />}
+      style={{ flex: 1, backgroundColor: C.turf }}
+      contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
+      refreshControl={<RefreshControl refreshing={leagues.isRefetching} onRefresh={() => void leagues.refetch()} tintColor={C.silk} />}
     >
-      <Text className="text-5xl font-black text-[#B6F36B] tracking-tight">ekor</Text>
-      <Text className="text-base text-[#8A968D] mt-1 mb-6">Draft 5 long-tail Solana tokens. Survive the week. Win the pot.</Text>
-
-      <View className="bg-[#141A16] rounded-3xl p-5 mb-6 border border-[#222B25]">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <T f="black" style={{ fontSize: 76, lineHeight: 80, letterSpacing: -1 }}>ekor</T>
         {account ? (
-          <View className="flex-row items-center justify-between">
-            <View>
-              <Text className="text-xs text-[#8A968D]">Wallet connected</Text>
-              <Text className="text-lg font-bold text-[#F2F5F0]">{short(account.address)}</Text>
-              <Text className={`text-xs mt-1 ${sgt.data?.sgt ? 'text-[#B6F36B]' : 'text-[#8A968D]'}`}>
-                {sgt.isLoading ? 'Checking Seeker Genesis Token…' : sgt.data?.sgt ? '✓ Seeker Genesis Token verified' : 'No Seeker Genesis Token'}
-              </Text>
-            </View>
-            <Pressable onPress={() => wallet.mutate(disconnect)} hitSlop={12} accessibilityRole="button">
-              <Text className="text-sm text-[#8A968D]">Disconnect</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <Text className="text-[#F2F5F0] text-base mb-4">Connect your Seeker wallet to join a league. Ekor pays the network fees.</Text>
-            <Btn label="Connect wallet" onPress={() => wallet.mutate(connect)} busy={wallet.isPending} />
-          </>
-        )}
-        <Err e={wallet.error} />
+          <Pressable onPress={() => wallet.mutate(disconnect)} hitSlop={10} accessibilityRole="button" accessibilityHint="Disconnects your wallet">
+            <T f="bold" style={{ fontSize: 16, textAlign: 'right' }}>{short(account.address)}</T>
+            <T style={{ fontSize: 14, color: C.dim, textAlign: 'right' }}>Disconnect</T>
+          </Pressable>
+        ) : null}
       </View>
+      <T f="semi" style={{ fontSize: 20, lineHeight: 26, color: C.dim, marginBottom: 22 }}>
+        Draft five long-tail Solana tokens. The ones still standing after seven days win the pot.
+      </T>
 
-      <View className="flex-row justify-between items-center mb-3">
-        <Text className="text-lg font-bold text-[#F2F5F0]">Leagues</Text>
-        <Pressable onPress={() => router.push('/scan')} hitSlop={12} accessibilityRole="button">
-          <Text className="text-sm font-semibold text-[#B6F36B]">Scan invite QR</Text>
-        </Pressable>
-      </View>
-      {leagues.data?.map((l) => <LeagueRow key={l.id} l={l} />)}
-      {leagues.data?.length === 0 ? <Text className="text-[#8A968D]">No leagues yet. Pull to refresh.</Text> : null}
-      {leagues.isLoading ? <Text className="text-[#8A968D]">Loading leagues…</Text> : null}
+      {account ? (
+        <T style={{ fontSize: 15, color: sgt.data?.sgt ? C.silk : C.dim, marginBottom: 18 }}>
+          {sgt.isLoading ? 'Checking for a Seeker Genesis Token…' : sgt.data?.sgt ? 'Seeker Genesis Token found: Seeker-only leagues are open to you' : 'No Seeker Genesis Token in this wallet'}
+        </T>
+      ) : (
+        <View style={{ marginBottom: 24 }}>
+          <Btn label="Connect wallet" onPress={() => wallet.mutate(connect)} busy={wallet.isPending} />
+          <T style={{ fontSize: 15, color: C.dim, marginTop: 8 }}>Ekor pays the network fees, so an empty wallet can play.</T>
+        </View>
+      )}
+      <Err e={wallet.error} />
+
+      {open.map((l) => <Ticket key={l.id} l={l} />)}
+      {rest.map((l) => <Row key={l.id} l={l} />)}
+      {leagues.isLoading ? <T style={{ color: C.dim, fontSize: 16 }}>Loading leagues…</T> : null}
+      {leagues.data?.length === 0 ? <T style={{ color: C.dim, fontSize: 16 }}>The next league opens soon. Pull down to refresh.</T> : null}
       <Err e={leagues.error} />
+
+      <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 10, alignSelf: 'flex-start' }}>
+        <T f="bold" style={{ fontSize: 17, color: C.silk }}>Got an invite? Scan its QR code</T>
+      </Pressable>
       <Attribution />
     </ScrollView>
   )

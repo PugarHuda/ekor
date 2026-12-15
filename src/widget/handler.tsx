@@ -18,25 +18,25 @@ export function EkorWidget({ s }: { s: Snapshot }) {
   return (
     <FlexWidget
       clickAction="OPEN_APP"
-      style={{ height: 'match_parent', width: 'match_parent', backgroundColor: '#0B0F0C', borderRadius: 20, padding: 16, justifyContent: 'space-between' }}
+      style={{ height: 'match_parent', width: 'match_parent', backgroundColor: '#0F3D2E', borderRadius: 20, padding: 16, justifyContent: 'space-between' }}
     >
       <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent' }}>
-        <TextWidget text="EKOR" style={{ fontSize: 14, color: '#B6F36B', fontWeight: '800', letterSpacing: 2 }} />
-        <TextWidget text={s ? LABEL[s.status] ?? s.status : ''} style={{ fontSize: 12, color: '#8A968D' }} />
+        <TextWidget text="ekor" style={{ fontSize: 16, color: '#FFCC33', fontWeight: '800' }} />
+        <TextWidget text={s ? LABEL[s.status] ?? s.status : ''} style={{ fontSize: 12, color: '#A3C4B4' }} />
       </FlexWidget>
       {s && s.rank > 0 ? (
         <FlexWidget style={{ width: 'match_parent' }}>
-          <TextWidget text={`#${s.rank} of ${s.of}`} style={{ fontSize: 30, color: '#F2F5F0', fontWeight: '800' }} />
+          <TextWidget text={`#${s.rank} of ${s.of}`} style={{ fontSize: 30, color: '#F1EEDF', fontWeight: '800' }} />
           <TextWidget
             text={`${s.score.toFixed(1)} pts · leader ${s.leader.toFixed(1)} · ${s.league}`}
-            style={{ fontSize: 13, color: '#8A968D' }}
+            style={{ fontSize: 13, color: '#A3C4B4' }}
             maxLines={1}
           />
         </FlexWidget>
       ) : (
-        <TextWidget text="Not in a league yet. Tap to draft 5 tokens." style={{ fontSize: 15, color: '#F2F5F0' }} />
+        <TextWidget text="Not in a league yet. Tap to draft 5 tokens." style={{ fontSize: 15, color: '#F1EEDF' }} />
       )}
-      <TextWidget text="Data: CoinGecko" style={{ fontSize: 10, color: '#59635B' }} />
+      <TextWidget text="Data: CoinGecko" style={{ fontSize: 10, color: '#6F9A86' }} />
     </FlexWidget>
   )
 }

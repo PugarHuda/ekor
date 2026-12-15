@@ -19,7 +19,7 @@ export default function Layout() {
     <QueryClientProvider client={queryClient}>
       <MobileWalletProvider cluster={devnet} identity={identity}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#0B0F0C' }, animation: 'slide_from_right' }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#0F3D2E' }, animation: 'slide_from_right' }} />
       </MobileWalletProvider>
     </QueryClientProvider>
   )

@@ -20,7 +20,7 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0B0F0C"
+        "backgroundColor": "#FFCC33"
       }
     },
     "plugins": [
@@ -59,9 +59,21 @@
           ]
         }
       ],
-      "./plugins/with-release-signing.js"
+      "./plugins/with-release-signing.js",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/BarlowSemiCondensed_500Medium.ttf",
+            "./assets/fonts/BarlowSemiCondensed_600SemiBold.ttf",
+            "./assets/fonts/BarlowSemiCondensed_700Bold.ttf",
+            "./assets/fonts/BigShouldersDisplay_800ExtraBold.ttf",
+            "./assets/fonts/BigShouldersDisplay_900Black.ttf"
+          ]
+        }
+      ]
     ],
     "icon": "./assets/icon.png",
-    "backgroundColor": "#0B0F0C"
+    "backgroundColor": "#0F3D2E"
   }
 }

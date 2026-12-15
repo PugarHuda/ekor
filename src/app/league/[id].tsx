@@ -1,51 +1,63 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, Share, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, countdown, short, skr, type Row } from '../../lib/api'
 import { useSponsoredTx } from '../../lib/use-sponsored-tx'
 import { DraftBar, DraftList, useDraft } from '../../components/draft'
-import { Attribution, Btn, Err } from '../../components/ui'
+import { Attribution, C, Err, T } from '../../components/ui'
 
 const SPLIT = [60, 30, 10]
-
-const MEDAL = ['text-[#F5C451]', 'text-[#C9D1CB]', 'text-[#D08B5B]']
+const PLACE = ['1st', '2nd', '3rd']
 
 function BoardRow({ r, rank, me, prize }: { r: Row; rank: number; me: boolean; prize: string | null }) {
   const [open, setOpen] = useState(me)
+  const paid = rank <= SPLIT.length
   return (
     <Pressable
       onPress={() => setOpen(!open)}
-      className={`rounded-2xl p-4 mb-2 border ${me ? 'bg-[#1A2614] border-[#B6F36B]' : 'bg-[#141A16] border-[#222B25]'}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Rank ${rank}, ${me ? 'you' : short(r.player)}, ${r.score.toFixed(1)} points`}
+      style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: C.rail, backgroundColor: me ? '#16503C' : 'transparent' }}
     >
-      <View className="flex-row items-center">
-        <Text className={`w-10 text-lg font-black ${MEDAL[rank - 1] ?? 'text-[#8A968D]'}`}>{rank}</Text>
-        <Text className="flex-1 text-base font-semibold text-[#F2F5F0]">{me ? 'You' : short(r.player)}</Text>
-        <View className="items-end">
-          <Text className={`text-lg font-black ${r.score >= 0 ? 'text-[#F2F5F0]' : 'text-[#FF6B6B]'}`}>{r.score.toFixed(1)}</Text>
-          {prize ? <Text className="text-[11px] font-semibold text-[#B6F36B]">{prize} SKR</Text> : null}
+      <View style={{ width: 5, backgroundColor: paid ? C.silk : 'transparent' }} />
+      <View style={{ flex: 1, paddingVertical: 12, paddingLeft: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <T f="black" style={{ width: 48, fontSize: 34, lineHeight: 38, color: paid ? C.silk : C.dim }}>{rank}</T>
+          <View style={{ flex: 1 }}>
+            <T f="display" style={{ fontSize: 22 }}>{me ? 'You' : short(r.player)}</T>
+            {prize ? <T f="semi" style={{ fontSize: 14, color: C.silk }}>{PLACE[rank - 1]} pays {prize} SKR</T> : null}
+          </View>
+          <T f="black" style={{ fontSize: 30, color: r.score >= 0 ? C.chalk : C.loss }}>{r.score.toFixed(1)}</T>
         </View>
+        {r.invalid ? <T style={{ fontSize: 15, color: C.loss, marginTop: 4 }}>Team not counted: {r.invalid}</T> : null}
+        {open && r.tokens.length ? (
+          <View style={{ marginTop: 8, marginLeft: 48, gap: 2 }}>
+            {r.tokens.map((t, i) => (
+              <View key={t.token} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <T style={{ fontSize: 16, color: C.dim }}>
+                  {t.symbol}
+                  {i === r.captain ? ', captain' : ''}
+                </T>
+                <T f="bold" style={{ fontSize: 16, color: t.total >= 0 ? C.chalk : C.loss }}>{t.total.toFixed(1)}</T>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
-      {r.invalid ? <Text className="text-xs text-[#FF6B6B] mt-1">Invalid team: {r.invalid}</Text> : null}
-      {open && r.tokens.length ? (
-        <View className="mt-3 gap-1">
-          {r.tokens.map((t, i) => (
-            <View key={t.token} className="flex-row justify-between">
-              <Text className="text-sm text-[#8A968D]">
-                {t.symbol}
-                {i === r.captain ? ' (C)' : ''}
-              </Text>
-              <Text className={`text-sm font-semibold ${t.total >= 0 ? 'text-[#B6F36B]' : 'text-[#FF6B6B]'}`}>{t.total.toFixed(1)}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
     </Pressable>
   )
 }
+
+const Stat = ({ v, k, hot }: { v: string; k: string; hot?: boolean }) => (
+  <View style={{ flex: 1 }}>
+    <T f="black" style={{ fontSize: 26, lineHeight: 30, color: hot ? C.silk : C.chalk }} numberOfLines={1}>{v}</T>
+    <T style={{ fontSize: 14, color: C.dim }}>{k}</T>
+  </View>
+)
 
 export default function LeagueScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id)
@@ -74,93 +86,92 @@ export default function LeagueScreen() {
   const draft = useDraft(l, reload)
   const drafting = !!l && status === 'open' && mine < 0
   const prize = (i: number) => (l && i < SPLIT.length && status !== 'open' ? skr(String((BigInt(l.pot) * BigInt(SPLIT[i])) / 100n)) : null)
+  const clock = !l ? '' : status === 'open' ? countdown(l.lockTs) : status === 'live' ? countdown(l.endTs) : status === 'ended' ? 'Settling' : 'Final'
+  const clockLabel = status === 'open' ? 'until the draft closes' : status === 'live' ? 'until the week ends' : 'results'
   return (
-    <View className="flex-1 bg-[#0B0F0C]">
+    <View style={{ flex: 1, backgroundColor: C.turf }}>
     <ScrollView
-      className="flex-1"
+      style={{ flex: 1 }}
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: drafting ? 16 : insets.bottom + 16, paddingHorizontal: 20 }}
-      refreshControl={<RefreshControl refreshing={board.isRefetching} onRefresh={() => void reload()} tintColor="#B6F36B" />}
+      refreshControl={<RefreshControl refreshing={board.isRefetching} onRefresh={() => void reload()} tintColor={C.silk} />}
     >
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} className="mb-4" accessibilityRole="button">
-        <Text className="text-[#8A968D]">← Leagues</Text>
-      </Pressable>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button">
+          <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Leagues</T>
+        </Pressable>
+        {l ? (
+          <View style={{ flexDirection: 'row', gap: 20 }}>
+            <Pressable onPress={() => setShowQr(!showQr)} hitSlop={10} accessibilityRole="button">
+              <T f="bold" style={{ fontSize: 17, color: C.silk }}>{showQr ? 'Hide QR' : 'Invite via QR'}</T>
+            </Pressable>
+            <Pressable onPress={() => Share.share({ message: `Join my Ekor league "${l.name}": ekor://league/${l.id}` })} hitSlop={10} accessibilityRole="button">
+              <T f="bold" style={{ fontSize: 17, color: C.silk }}>Share</T>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
       {!l ? (
         <>
-          <Text className="text-[#8A968D]">Loading…</Text>
+          <T style={{ color: C.dim, fontSize: 16 }}>Loading the league…</T>
           <Err e={league.error} />
         </>
       ) : (
         <>
-          <Text className="text-3xl font-black text-[#F2F5F0]">{l.name}</Text>
-          <Text className="text-sm text-[#8A968D] mt-1">
-            {status === 'open' ? `Draft closes in ${countdown(l.lockTs)}` : status === 'live' ? `Ends in ${countdown(l.endTs)}` : status === 'ended' ? 'Settling results…' : 'Settled'}
-          </Text>
-          <View className="flex-row gap-6 mt-3 mb-5">
-            <View>
-              <Text className="text-xs text-[#8A968D]">Pot</Text>
-              <Text className="text-lg font-bold text-[#B6F36B]">{skr(l.pot)} SKR</Text>
-            </View>
-            <View>
-              <Text className="text-xs text-[#8A968D]">Players</Text>
-              <Text className="text-lg font-bold text-[#F2F5F0]">{rows.length}</Text>
-            </View>
-            <View>
-              <Text className="text-xs text-[#8A968D]">Payouts</Text>
-              <Text className="text-lg font-bold text-[#F2F5F0]">60/30/10</Text>
-            </View>
-          </View>
-
-          <View className="flex-row gap-3 mb-6">
-            <View className="flex-1">
-              <Btn kind="ghost" label={showQr ? 'Hide QR' : 'Invite via QR'} onPress={() => setShowQr(!showQr)} />
-            </View>
-            <View className="flex-1">
-              <Btn kind="ghost" label="Share" onPress={() => Share.share({ message: `Join my Ekor league "${l.name}": ekor://league/${l.id}` })} />
-            </View>
+          <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>{l.name}</T>
+          <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, marginTop: 10, marginBottom: 18, gap: 10 }}>
+            <Stat v={`${skr(l.pot)} SKR`} k="pot, paid 60/30/10" hot />
+            <Stat v={clock} k={clockLabel} />
+            <Stat v={String(rows.length)} k={rows.length === 1 ? 'player' : 'players'} />
           </View>
           {showQr ? (
-            <View className="items-center bg-white rounded-3xl p-6 mb-6 self-center">
-              <QRCode value={`ekor://league/${l.id}`} size={200} />
+            <View style={{ alignItems: 'center', backgroundColor: C.chalk, borderRadius: 10, padding: 20, marginBottom: 18, alignSelf: 'center' }}>
+              <QRCode value={`ekor://league/${l.id}`} size={200} color={C.deep} backgroundColor={C.chalk} />
+              <T f="semi" style={{ fontSize: 15, color: C.deep, marginTop: 10 }}>Scan with Ekor to join {l.name}</T>
             </View>
           ) : null}
 
-          {status === 'open' && mine < 0 ? (
+          {drafting ? (
             <DraftList d={draft} />
           ) : (
             <>
               {status === 'open' ? (
-                <Text className="text-[#B6F36B] mb-4">Your team is locked in. Scoring starts when the league locks.</Text>
+                <T f="semi" style={{ fontSize: 17, color: C.silk, marginBottom: 14 }}>Your team is locked in. Scoring starts when the draft closes.</T>
               ) : null}
               {status === 'settled' && mine >= 0 ? (
-                <View className="bg-[#141A16] rounded-3xl p-5 mb-5 border border-[#B6F36B]">
-                  <Text className="text-sm text-[#8A968D]">You finished</Text>
-                  <Text className="text-4xl font-black text-[#F2F5F0]">#{mine + 1}</Text>
+                <View style={{ backgroundColor: myWin ? C.silk : C.deep, borderRadius: 6, padding: 20, marginBottom: 18 }}>
+                  <T f="semi" style={{ fontSize: 16, color: myWin ? C.deep : C.dim }}>You finished</T>
+                  <T f="black" style={{ fontSize: 56, lineHeight: 60, color: myWin ? C.deep : C.chalk }}>#{mine + 1}</T>
                   {myWin ? (
                     <>
-                      <Text className="text-lg text-[#B6F36B] font-bold mt-1 mb-4">{skr(myWin.amount)} SKR for you</Text>
-                      <Btn label={claim.isSuccess ? 'Prize claimed' : 'Claim prize'} onPress={() => claim.mutate()} busy={claim.isPending} disabled={claim.isSuccess} />
-                      <Text className="text-xs text-[#59635B] mt-2">Paid by the Ekor program after the dispute window. Your merkle proof is checked onchain.</Text>
+                      <T f="bold" style={{ fontSize: 19, color: C.deep, marginBottom: 14 }}>{skr(myWin.amount)} SKR is yours</T>
+                      <Pressable
+                        onPress={() => claim.mutate()}
+                        disabled={claim.isPending || claim.isSuccess}
+                        accessibilityRole="button"
+                        style={{ height: 54, borderRadius: 10, backgroundColor: C.deep, alignItems: 'center', justifyContent: 'center', opacity: claim.isPending ? 0.6 : 1 }}
+                      >
+                        <T f="bold" style={{ fontSize: 18, color: C.silk }}>{claim.isSuccess ? 'Prize claimed' : claim.isPending ? 'Claiming…' : 'Claim prize'}</T>
+                      </Pressable>
+                      <T style={{ fontSize: 14, color: C.deep, marginTop: 8 }}>The Ekor program checks your merkle proof onchain and pays you after the dispute window.</T>
                       <Err e={claim.error} />
                     </>
                   ) : (
-                    <Text className="text-sm text-[#8A968D] mt-1">Not in the top 3 this time. Next league!</Text>
+                    <T style={{ fontSize: 16, color: C.dim, marginTop: 2 }}>Outside the top three this time. A new league opens every week.</T>
                   )}
                 </View>
               ) : null}
-              <Text className="text-lg font-bold text-[#F2F5F0] mb-3">{status === 'open' ? 'Players' : 'Standings'}</Text>
-              {rows.map((r, i) => (
-                <View key={r.entry}>
-                  <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} />
-                  {i === SPLIT.length - 1 && rows.length > SPLIT.length ? (
-                    <View className="flex-row items-center gap-2 my-2">
-                      <View className="flex-1 h-px bg-[#B6F36B]/40" />
-                      <Text className="text-[10px] font-bold tracking-widest text-[#B6F36B]">PRIZE LINE</Text>
-                      <View className="flex-1 h-px bg-[#B6F36B]/40" />
-                    </View>
-                  ) : null}
-                </View>
-              ))}
-              {!rows.length ? <Text className="text-[#8A968D]">No players yet.</Text> : null}
+              <T f="display" style={{ fontSize: 26, marginBottom: 4 }}>{status === 'open' ? 'In the draft' : 'Standings'}</T>
+              <View style={{ borderTopWidth: 1, borderColor: C.rail }}>
+                {rows.map((r, i) => (
+                  <View key={r.entry}>
+                    <BoardRow r={r} rank={i + 1} me={i === mine} prize={prize(i)} />
+                    {i === SPLIT.length - 1 && rows.length > SPLIT.length ? (
+                      <T f="semi" style={{ fontSize: 14, color: C.silk, paddingVertical: 6, paddingLeft: 17 }}>Prizes stop here</T>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+              {!rows.length ? <T style={{ color: C.dim, fontSize: 16, marginTop: 8 }}>Nobody has entered yet. Share the league to fill it.</T> : null}
               <Err e={board.error} />
             </>
           )}
@@ -169,7 +180,7 @@ export default function LeagueScreen() {
       <Attribution />
     </ScrollView>
     {drafting ? (
-      <View style={{ paddingBottom: insets.bottom + 8 }} className="bg-[#0E130F]">
+      <View style={{ paddingBottom: insets.bottom + 8, backgroundColor: C.deep }}>
         <DraftBar d={draft} />
       </View>
     ) : null}

@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { Image, Pressable, View } from 'react-native'
 import Svg, { Polyline } from 'react-native-svg'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { api, usd, type Card, type LeagueDetail, type Tier } from '../lib/api'
 import { setFollowed } from '../lib/store'
 import { useSponsoredTx } from '../lib/use-sponsored-tx'
 import { refresh, startBackground } from '../widget/background'
-import { Btn, Err, Pct, TierTag } from './ui'
+import { Btn, C, Err, Pct, T, TIER, TierTag } from './ui'
 
 const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
 const FILTER = { all: 'All', fresh: 'Fresh', menengah: 'Mid', mapan: 'Established' } as const
+const age = (d: number) => (d < 1 ? 'Under a day old' : `${Math.round(d)} ${Math.round(d) === 1 ? 'day' : 'days'} old`)
 
 function problem(sel: Card[]) {
   const cost = sel.reduce((a, c) => a + c.cost, 0)
@@ -27,31 +28,38 @@ function Spark({ ys }: { ys: number[] }) {
   const pts = ys.map((y, i) => `${(i / (ys.length - 1)) * 300},${56 - ((y - lo) / (hi - lo || 1)) * 52}`).join(' ')
   return (
     <Svg width="100%" height={60} viewBox="0 0 300 60" preserveAspectRatio="none" accessibilityLabel="7-day price">
-      <Polyline points={pts} fill="none" stroke={ys[ys.length - 1] >= ys[0] ? '#B6F36B' : '#FF6B6B'} strokeWidth={2} />
+      <Polyline points={pts} fill="none" stroke={ys[ys.length - 1] >= ys[0] ? C.silk : C.loss} strokeWidth={2.5} />
     </Svg>
   )
 }
 
 function Detail({ c }: { c: Card }) {
   const q = useQuery({ queryKey: ['token', c.token], queryFn: () => api.token(c.token, c.pool), staleTime: 300_000 })
-  if (q.isLoading) return <Text className="text-xs text-[#8A968D] mt-3">Loading onchain data…</Text>
+  if (q.isLoading) return <T style={{ fontSize: 15, color: C.dim, marginTop: 10 }}>Reading onchain data…</T>
   const d = q.data
   if (!d) return <Err e={q.error} />
-  const flag = (bad: boolean, label: string) => <Text className={`text-xs ${bad ? 'text-[#FF6B6B]' : 'text-[#B6F36B]'}`}>{bad ? '✕' : '✓'} {label}</Text>
+  const flag = (bad: boolean, label: string) => (
+    <T f="semi" style={{ fontSize: 16, color: bad ? C.loss : C.chalk }}>
+      {bad ? '✕' : '✓'}  {label}
+    </T>
+  )
+  const facts = [d.holders ? `${Number(d.holders).toLocaleString('en-US')} holders` : null, `GT score ${d.gtScore ? Number(d.gtScore).toFixed(0) : 'n/a'}`, `FDV ${usd(c.fdv)}`].filter(Boolean)
   return (
-    <View className="mt-3 pt-3 border-t border-[#222B25] gap-1">
+    <View style={{ marginTop: 12, gap: 4 }}>
+      <T style={{ fontSize: 14, color: C.dim }}>Price, last 7 days</T>
       <Spark ys={d.chart ?? []} />
       {flag(d.mintAuthority !== 'no', 'Mint authority revoked')}
       {flag(d.freezeAuthority !== 'no', 'Freeze authority revoked')}
       {d.top10Pct != null ? flag(d.top10Pct > 50, `Top 10 holders own ${Number(d.top10Pct).toFixed(0)}%`) : null}
-      <Text className="text-xs text-[#8A968D]">
-        {d.holders ? `${Number(d.holders).toLocaleString('en-US')} holders · ` : ''}GT Score {d.gtScore ? Number(d.gtScore).toFixed(0) : '–'} · FDV {usd(c.fdv)}
-      </Text>
-      {d.description ? <Text className="text-xs text-[#8A968D]" numberOfLines={3}>{d.description}</Text> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, marginTop: 4 }}>
+        {facts.map((x) => <T key={x} style={{ fontSize: 15, color: C.dim }}>{x}</T>)}
+      </View>
+      {d.description ? <T style={{ fontSize: 15, lineHeight: 20, color: C.dim }} numberOfLines={3}>{d.description}</T> : null}
     </View>
   )
 }
 
+// One runner on the card: tier silk on the left, name and form in the middle, salary on the right.
 function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: () => void }) {
   const [open, setOpen] = useState(false)
   return (
@@ -59,29 +67,42 @@ function CardRow({ c, picked, onToggle }: { c: Card; picked: boolean; onToggle: 
       onPress={onToggle}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: picked }}
-      className={`rounded-2xl p-4 mb-2 border ${picked ? 'bg-[#1A2614] border-[#B6F36B]' : 'bg-[#141A16] border-[#222B25]'}`}
+      accessibilityLabel={`${c.symbol}, ${TIER[c.tier].label}, salary ${c.cost}`}
+      style={{ flexDirection: 'row', backgroundColor: picked ? '#16503C' : 'transparent', borderBottomWidth: 1, borderColor: C.rail }}
     >
-      <View className="flex-row items-center">
-        {c.image ? <Image source={{ uri: c.image }} style={{ width: 36, height: 36, borderRadius: 18, marginRight: 12, backgroundColor: "#222B25" }} /> : <View className="w-9 h-9 rounded-full mr-3 bg-[#222B25]" />}
-        <View className="flex-1">
-          <View className="flex-row items-center gap-2">
-            <Text className="text-base font-bold text-[#F2F5F0]" numberOfLines={1}>{c.symbol}</Text>
-            <TierTag tier={c.tier} />
+      <View style={{ width: 5, backgroundColor: TIER[c.tier].color }} />
+      <View style={{ flex: 1, paddingVertical: 14, paddingLeft: 12, paddingRight: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ width: 42, height: 42, borderRadius: 21, marginRight: 12, borderWidth: 2.5, borderColor: picked ? C.silk : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+            {c.image ? (
+              <Image source={{ uri: c.image }} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.rail }} />
+            ) : (
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.rail, alignItems: 'center', justifyContent: 'center' }}>
+                <T f="display" style={{ fontSize: 18, color: TIER[c.tier].color }}>{c.symbol.slice(0, 1)}</T>
+              </View>
+            )}
           </View>
-          <Text className="text-xs text-[#8A968D] mt-0.5" numberOfLines={1}>
-            LIQ {usd(c.liq)} · VOL {usd(c.vol24)} · AGE {c.ageDays < 1 ? '<1' : Math.round(c.ageDays)}d
-          </Text>
+          <View style={{ flex: 1 }}>
+            <T f="display" style={{ fontSize: 24, lineHeight: 27 }} numberOfLines={1}>{c.symbol}</T>
+            <View style={{ flexDirection: 'row', columnGap: 10 }}>
+              <TierTag tier={c.tier} />
+              <T style={{ fontSize: 14, color: C.dim }}>{age(c.ageDays)}</T>
+            </View>
+          </View>
+          <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+            <T f="black" style={{ fontSize: 32, lineHeight: 34, color: picked ? C.silk : C.chalk }}>{c.cost}</T>
+            <Pct v={c.change24} size={14} />
+          </View>
         </View>
-        <View className="items-end ml-2">
-          <Text className="text-lg font-black text-[#F2F5F0]">{c.cost}</Text>
-          <Text className="text-[10px] text-[#59635B] -mt-1">salary</Text>
-          <Pct v={c.change24} className="text-xs" />
+        <View style={{ flexDirection: 'row', columnGap: 16, marginTop: 6, marginLeft: 54 }}>
+          <T style={{ fontSize: 15, color: C.dim }}>Liquidity {usd(c.liq)}</T>
+          <T style={{ fontSize: 15, color: C.dim }}>Volume {usd(c.vol24)}</T>
         </View>
+        <Pressable onPress={() => setOpen(!open)} hitSlop={10} style={{ marginTop: 6, marginLeft: 54, alignSelf: 'flex-start' }} accessibilityRole="button">
+          <T f="bold" style={{ fontSize: 15, color: C.silk }}>{open ? 'Hide details' : 'Check token safety'}</T>
+        </Pressable>
+        {open ? <View style={{ marginLeft: 54 }}><Detail c={c} /></View> : null}
       </View>
-      <Pressable onPress={() => setOpen(!open)} hitSlop={8} className="mt-2" accessibilityRole="button">
-        <Text className="text-xs font-semibold text-[#B6F36B]">{open ? 'Hide details' : 'Check token safety'}</Text>
-      </Pressable>
-      {open ? <Detail c={c} /> : null}
     </Pressable>
   )
 }
@@ -120,27 +141,36 @@ export function useDraft(league: LeagueDetail | undefined, onEntered: () => void
 }
 type DraftState = ReturnType<typeof useDraft>
 
-// Picks so far / limit per tier, like position counters in fantasy drafts.
+// Picks so far against each tier's limit, like position counters in a fantasy draft.
 const quota = (d: DraftState, f: Tier | 'all') => {
   const n = d.sel.filter((c) => f === 'all' || c.tier === f).length
-  return f === 'all' ? `${n}/${RULES.picks}` : f === 'fresh' ? `${n}/1+` : f === 'mapan' ? `${n}/${RULES.maxMapan}` : `${n}`
+  return f === 'all' ? `${n} of ${RULES.picks}` : f === 'fresh' ? `${n}, need 1` : f === 'mapan' ? `${n}, max 2` : `${n} picked`
 }
 
 export function DraftList({ d }: { d: DraftState }) {
   const list = d.league!.universe.filter((c) => d.filter === 'all' || c.tier === d.filter)
   return (
     <View>
-      <View className="flex-row flex-wrap gap-2 mb-3">
-        {(['all', 'fresh', 'menengah', 'mapan'] as const).map((f) => (
-          <Pressable
-            key={f}
-            onPress={() => d.setFilter(f)}
-            className={`flex-row items-center gap-1.5 px-3 py-2 rounded-full border ${d.filter === f ? 'bg-[#B6F36B] border-[#B6F36B]' : 'border-[#222B25]'}`}
-          >
-            <Text className={`text-sm font-semibold ${d.filter === f ? 'text-[#0B0F0C]' : 'text-[#8A968D]'}`}>{FILTER[f]}</Text>
-            <Text className={`text-xs ${d.filter === f ? 'text-[#0B0F0C]' : 'text-[#59635B]'}`}>{quota(d, f)}</Text>
-          </Pressable>
-        ))}
+      <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, padding: 4, marginBottom: 14 }}>
+        {(['all', 'fresh', 'menengah', 'mapan'] as const).map((f) => {
+          const on = d.filter === f
+          return (
+            <Pressable
+              key={f}
+              onPress={() => d.setFilter(f)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 7, backgroundColor: on ? C.silk : 'transparent' }}
+            >
+              <T f="bold" style={{ fontSize: 16, color: on ? C.deep : f === 'all' ? C.chalk : TIER[f].color }}>{FILTER[f]}</T>
+              <T f="semi" style={{ fontSize: 12, color: on ? C.deep : C.dim }}>{quota(d, f)}</T>
+            </Pressable>
+          )
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: 1, borderColor: C.rail }}>
+        <T style={{ fontSize: 14, color: C.dim }}>{list.length} tokens in the draft pool</T>
+        <T style={{ fontSize: 14, color: C.dim }}>Salary, 24h change</T>
       </View>
       {list.map((c) => <CardRow key={c.token} c={c} picked={d.picks.includes(c.token)} onToggle={() => d.toggle(c.token)} />)}
     </View>
@@ -151,41 +181,46 @@ export function DraftList({ d }: { d: DraftState }) {
 export function DraftBar({ d }: { d: DraftState }) {
   const over = d.spent > RULES.cap
   return (
-    <View className="bg-[#0E130F] border-t border-[#222B25] px-5 pt-3">
-      <View className="flex-row justify-between items-center mb-1.5">
-        <Text className="text-xs text-[#8A968D]">Your team · tap a pick to make it captain (×2)</Text>
-        <Text className={`text-xs font-bold ${over ? 'text-[#FF6B6B]' : 'text-[#F2F5F0]'}`}>
-          {d.spent}/{RULES.cap}
-        </Text>
+    <View style={{ backgroundColor: C.deep, paddingHorizontal: 20, paddingTop: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+        <T f="display" style={{ fontSize: 22 }}>Your five</T>
+        <T f="bold" style={{ fontSize: 16, color: over ? C.loss : C.chalk }}>
+          {d.spent} of {RULES.cap} salary
+        </T>
       </View>
-      <View className="h-1.5 rounded-full bg-[#222B25] mb-3 overflow-hidden">
-        <View style={{ width: `${Math.min(100, (d.spent / RULES.cap) * 100)}%` }} className={`h-full rounded-full ${over ? 'bg-[#FF6B6B]' : 'bg-[#B6F36B]'}`} />
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: C.rail, marginBottom: 10, overflow: 'hidden' }}>
+        <View style={{ width: `${Math.min(100, (d.spent / RULES.cap) * 100)}%`, height: '100%', backgroundColor: over ? C.loss : C.silk }} />
       </View>
-      <View className="flex-row gap-2 mb-3">
+      <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
         {Array.from({ length: RULES.picks }, (_, i) => {
           const c = d.sel[i]
+          const cap = !!c && i === d.captain
           return (
             <Pressable
               key={i}
               disabled={!c}
               onPress={() => d.setCaptain(i)}
-              accessibilityLabel={c ? `${c.symbol}${i === d.captain ? ', captain' : ''}` : 'empty slot'}
-              className={`flex-1 h-12 rounded-xl items-center justify-center border ${c ? (i === d.captain ? 'border-[#B6F36B] bg-[#1A2614]' : 'border-[#222B25] bg-[#141A16]') : 'border-dashed border-[#222B25]'}`}
+              accessibilityLabel={c ? `${c.symbol}${cap ? ', captain' : ', make captain'}` : 'empty pick'}
+              style={{ flex: 1, height: 50, borderRadius: 8, flexDirection: 'row', overflow: 'hidden', backgroundColor: c ? C.rail : 'transparent', borderWidth: c ? (cap ? 2 : 0) : 1.5, borderStyle: c ? 'solid' : 'dashed', borderColor: cap ? C.silk : C.rail }}
             >
-              {c ? (
-                <>
-                  <Text className="text-xs font-bold text-[#F2F5F0]" numberOfLines={1}>{c.symbol}</Text>
-                  {i === d.captain ? <Text className="text-[9px] font-black text-[#B6F36B]">CAPTAIN</Text> : <Text className="text-[10px] text-[#8A968D]">{c.cost}</Text>}
-                </>
-              ) : (
-                <Text className="text-[#59635B]">+</Text>
-              )}
+              {c ? <View style={{ width: 4, backgroundColor: TIER[c.tier].color }} /> : null}
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                {c ? (
+                  <>
+                    <T f="display" style={{ fontSize: 16 }} numberOfLines={1}>{c.symbol}</T>
+                    <T f="semi" style={{ fontSize: 12, color: cap ? C.silk : C.dim }}>{cap ? 'Captain ×2' : c.cost}</T>
+                  </>
+                ) : (
+                  <T f="display" style={{ fontSize: 18, color: C.mute }}>{i + 1}</T>
+                )}
+              </View>
             </Pressable>
           )
         })}
       </View>
+      <T style={{ fontSize: 14, color: C.dim, marginBottom: 10 }}>Tap a pick to make it your captain. The captain scores double.</T>
       <Btn label={d.why ?? 'Lock team & enter'} onPress={() => d.enter.mutate()} busy={d.enter.isPending} disabled={!!d.why} />
-      <Text className="text-[11px] text-[#59635B] text-center mt-1.5">Your picks are written to Solana. Ekor pays the network fee.</Text>
+      <T style={{ fontSize: 13, color: C.mute, textAlign: 'center', marginTop: 6 }}>Your picks are written to Solana. Ekor pays the network fee.</T>
       <Err e={d.enter.error} />
     </View>
   )

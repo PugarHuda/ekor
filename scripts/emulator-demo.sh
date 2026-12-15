@@ -49,7 +49,7 @@ tap 'Hide details'; sleep 1
 pick() { # pick <filter> <count>
   tap "$1"; sleep 2
   for i in $(seq 1 "$2"); do
-    xy=$(dump | tr '>' '\n' | grep -E 'text="LIQ ' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+    xy=$(dump | tr '>' '\n' | grep -E 'text="Liquidity ' | sed -n "${i}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
     [ -n "$xy" ] && adb shell input tap $xy && sleep 1
   done
 }

@@ -1,49 +1,87 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View, type TextProps } from 'react-native'
 import type { Tier } from '../lib/api'
 
-export const C = { bg: '#0B0F0C', card: '#141A16', line: '#222B25', text: '#F2F5F0', dim: '#8A968D', lime: '#B6F36B', red: '#FF6B6B', amber: '#F5C451' }
+// Racecard palette: turf, chalk and one silk yellow. Long-tail tokens are the long shots.
+export const C = {
+  turf: '#0F3D2E',
+  deep: '#0A2C21',
+  rail: '#1D5442',
+  chalk: '#F1EEDF',
+  dim: '#A3C4B4',
+  mute: '#6F9A86',
+  silk: '#FFCC33',
+  loss: '#FF7A66',
+}
+
+// Big Shoulders for names and numbers (tote-board signage), Barlow Semi Condensed for everything else.
+// Files live in assets/fonts and are embedded by the expo-font plugin; the family name is the file name.
+const FONT = {
+  display: 'BigShouldersDisplay_800ExtraBold',
+  black: 'BigShouldersDisplay_900Black',
+  body: 'BarlowSemiCondensed_500Medium',
+  semi: 'BarlowSemiCondensed_600SemiBold',
+  bold: 'BarlowSemiCondensed_700Bold',
+}
+export type Face = keyof typeof FONT
+
+export function T({ f = 'body', style, ...p }: TextProps & { f?: Face }) {
+  return <Text {...p} style={[{ fontFamily: FONT[f], color: C.chalk }, style]} />
+}
 
 export function Btn({ label, onPress, busy, disabled, kind = 'primary' }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; kind?: 'primary' | 'ghost' }) {
   const off = disabled || busy
+  const primary = kind === 'primary'
   return (
     <Pressable
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      className={`h-14 rounded-2xl items-center justify-center px-6 ${kind === 'primary' ? 'bg-[#B6F36B] active:bg-[#9BD655]' : 'border border-[#222B25] active:bg-[#141A16]'} ${off ? 'opacity-40' : ''}`}
+      accessibilityState={{ disabled: !!off }}
+      style={({ pressed }) => ({
+        height: 54,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 20,
+        backgroundColor: primary ? (off ? C.rail : pressed ? '#E6B520' : C.silk) : pressed ? C.deep : 'transparent',
+        borderWidth: primary ? 0 : 1.5,
+        borderColor: C.rail,
+      })}
     >
       {busy ? (
-        <ActivityIndicator color={kind === 'primary' ? C.bg : C.lime} />
+        <ActivityIndicator color={primary ? C.deep : C.silk} />
       ) : (
-        <Text className={`text-base font-bold ${kind === 'primary' ? 'text-[#0B0F0C]' : 'text-[#F2F5F0]'}`}>{label}</Text>
+        <T f="bold" style={{ fontSize: 18, color: primary ? (off ? C.dim : C.deep) : C.chalk }}>
+          {label}
+        </T>
       )}
     </Pressable>
   )
 }
 
-const TIER: Record<Tier, { label: string; cls: string; mult: string }> = {
-  mapan: { label: 'Established', cls: 'bg-[#1E2A3A] text-[#8DB8FF]', mult: '×1' },
-  menengah: { label: 'Mid', cls: 'bg-[#2E2A16] text-[#F5C451]', mult: '×1.2' },
-  fresh: { label: 'Fresh', cls: 'bg-[#1F3316] text-[#B6F36B]', mult: '×1.5' },
+// Each tier wears its own silk colour, like a runner's colours on a racecard.
+export const TIER: Record<Tier, { label: string; color: string; mult: string }> = {
+  fresh: { label: 'Fresh', color: '#FF9466', mult: '×1.5' },
+  menengah: { label: 'Mid', color: '#86CCF5', mult: '×1.2' },
+  mapan: { label: 'Established', color: '#D9D3BC', mult: '×1' },
 }
 export const TierTag = ({ tier }: { tier: Tier }) => (
-  <Text className={`text-[11px] font-bold px-2 py-0.5 rounded-md overflow-hidden ${TIER[tier].cls}`}>
+  <T f="semi" style={{ fontSize: 14, color: TIER[tier].color }}>
     {TIER[tier].label} {TIER[tier].mult}
-  </Text>
+  </T>
 )
 
-export const Pct = ({ v, className = '' }: { v: number; className?: string }) => (
-  <Text className={`font-semibold ${v >= 0 ? 'text-[#B6F36B]' : 'text-[#FF6B6B]'} ${className}`}>
-    {v >= 0 ? '+' : ''}
-    {v.toFixed(1)}%
-  </Text>
+export const Pct = ({ v, size = 15 }: { v: number; size?: number }) => (
+  <T f="bold" style={{ fontSize: size, color: v >= 0 ? C.chalk : C.loss }}>
+    {v >= 0 ? '▲' : '▼'} {Math.abs(v) >= 1000 ? Math.round(Math.abs(v)).toLocaleString('en-US') : Math.abs(v).toFixed(1)}%
+  </T>
 )
 
 export const Attribution = () => (
-  <View className="items-center py-6">
-    <Text className="text-xs text-[#59635B]">Price, liquidity & pool data by CoinGecko</Text>
+  <View style={{ alignItems: 'center', paddingVertical: 24 }}>
+    <T style={{ fontSize: 13, color: C.mute }}>Price, liquidity and pool data by CoinGecko</T>
   </View>
 )
 
 export const Err = ({ e }: { e: unknown }) =>
-  e ? <Text className="text-[#FF6B6B] text-sm mt-3">{e instanceof Error ? e.message : String(e)}</Text> : null
+  e ? <T f="semi" style={{ color: C.loss, fontSize: 15, marginTop: 10 }}>{e instanceof Error ? e.message : String(e)}</T> : null
