@@ -344,6 +344,8 @@ app.post('/leagues/:id/chat', async (c) => {
   if (Date.now() - (lastSaid.get(b.player) ?? 0) < 10_000) return c.json({ error: 'one message every 10 seconds' }, 429)
   if (!(await signedBy(b.player, chatMessage(l.id, Number(b.ts), text), new Uint8Array(Buffer.from(String(b.signed), 'base64')))))
     return c.json({ error: 'signature does not match' }, 401)
+  // A signed message counts once: its time must be newer than the player's last one (the unique index backs this up).
+  if (Number(b.ts) <= Number(await q.lastSaidAt(l.id, b.player))) return c.json({ error: 'this message was already sent' }, 409)
   lastSaid.set(b.player, Date.now())
   await q.say(l.id, b.player, text, Number(b.ts))
   return c.json({ ok: true })
