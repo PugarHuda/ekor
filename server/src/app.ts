@@ -127,8 +127,8 @@ app.get('/leagues/:id', async (c) => {
 })
 app.get('/leagues/:id/board', async (c) => {
   const l = await leagueOf(c)
-  const b = await board(l)
-  return c.json({ status: await status(l), rows: b.rows, owned: b.owned, index: b.index })
+  const [b, demo] = await Promise.all([board(l), q.demoPlayers()])
+  return c.json({ status: await status(l), rows: b.rows.map((r) => ({ ...r, demo: demo.get(r.player) ?? null })), owned: b.owned, index: b.index })
 })
 // Every 15-minute snapshot behind a league's scores, so anyone can re-run the scoring (score.ts) and check the root.
 app.get('/leagues/:id/snapshots', async (c) => {
@@ -646,6 +646,11 @@ app.post('/admin/leagues/:id/sponsor', async (c) => {
   const l = await mustLeague(c.req.param('id'), null, true)
   await q.setSponsor(l.id, name)
   return c.json(await view((await q.league(l.id))!))
+})
+app.post('/admin/demo-players', async (c) => {
+  const b = await c.req.json<{ players?: { player: string; label: string }[] }>().catch(() => ({}) as any)
+  for (const p of b.players ?? []) await q.addDemoPlayer(address(p.player), String(p.label).slice(0, 30))
+  return c.json({ ok: true, count: (await q.demoPlayers()).size })
 })
 app.post('/admin/api-keys', async (c) => {
   const b = await c.req.json<{ name?: string }>().catch(() => ({}) as any)

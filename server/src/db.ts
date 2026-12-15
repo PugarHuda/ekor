@@ -70,6 +70,8 @@ const MIGRATIONS = [
   'CREATE TABLE IF NOT EXISTS pro (player TEXT PRIMARY KEY, until INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS pro_paid (sig TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS api_keys (hash TEXT PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)',
+  // Ekor's own demo wallets: real entries, shown as "Ekor demo" so nobody mistakes them for players.
+  'CREATE TABLE IF NOT EXISTS demo_players (player TEXT PRIMARY KEY, label TEXT NOT NULL)',
 ]
 // In order, each on its own: a step that already ran (duplicate column) or fails never blocks the app.
 const migrated = ready.then(async () => {
@@ -167,6 +169,8 @@ export const q = {
   setSeeker: (id: number) => run('UPDATE leagues SET seeker = 1 WHERE id = ?', [id]),
   proPlayers: async () => new Set((await all<{ player: string }>('SELECT player FROM pro WHERE until > ?', [Date.now()])).map((r) => r.player)),
   seekerPlayers: async (league: number) => new Set((await all<{ player: string }>('SELECT player FROM seeker_entries WHERE league_id = ?', [league])).map((r) => r.player)),
+  demoPlayers: async () => new Map((await all<{ player: string; label: string }>('SELECT player, label FROM demo_players')).map((r) => [r.player, r.label])),
+  addDemoPlayer: (player: string, label: string) => run('INSERT OR REPLACE INTO demo_players (player, label) VALUES (?, ?)', [player, label]),
   setSponsor: (id: number, name: string | null) => run('UPDATE leagues SET sponsor = ? WHERE id = ?', [name, id]),
   proUntil: async (player: string) => Number((await all<{ until: number }>('SELECT until FROM pro WHERE player = ?', [player]))[0]?.until ?? 0),
   // A payment counts once (its signature is the key); each adds `days` from today or from the current end.

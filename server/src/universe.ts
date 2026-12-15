@@ -92,7 +92,7 @@ export function randomTeam(universe: Card[], rnd = Math.random) {
 }
 
 // Depth-first over `order`: the first complete legal lineup found.
-function searchTeam(universe: Card[], byLiq: Card[]): { picks: string[]; captain: number } | null {
+export function searchTeam(universe: Card[], byLiq: Card[]): { picks: string[]; captain: number } | null {
   if (!universe.some((c) => c.tier === 'fresh')) return null
   const minCost = Math.min(...universe.map((c) => c.cost))
   const team: Card[] = []
