@@ -433,7 +433,7 @@ export default function LeagueScreen() {
         <>
           <T raw f="black" style={{ fontSize: 46, lineHeight: 50 }}>{l.name}</T>
           <View style={{ flexDirection: 'row', backgroundColor: C.deep, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, marginTop: 10, marginBottom: 18, gap: 10 }}>
-            {l.pot === '0' ? <Stat v="No pot" k={`bragging rights, ${FORMAT[l.format ?? 'top3'].label.toLowerCase()}`} hot /> : <Stat v={`${skr(l.pot)} SKR`} k={`devnet pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot />}
+            {l.pot === '0' && l.entryFee !== '0' ? <Stat v="Fees" k={`entry fees are the pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot /> : l.pot === '0' ? <Stat v="No pot" k={`bragging rights, ${FORMAT[l.format ?? 'top3'].label.toLowerCase()}`} hot /> : <Stat v={`${skr(l.pot)} SKR`} k={`devnet pot, ${FORMAT[l.format ?? 'top3'].pays}`} hot />}
             <Stat v={clock} k={clockLabel} />
             <Stat v={String(rows.length)} k={rows.length === 1 ? 'player' : 'players'} />
           </View>
