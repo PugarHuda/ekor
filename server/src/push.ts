@@ -34,8 +34,9 @@ export async function sendPush(token: string, title: string, body: string, data:
     method: 'POST',
     headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
     body: JSON.stringify({ message: { token, notification: { title, body }, data, android: { priority: 'high', notification: { channel_id: 'default' } } } }),
+    signal: AbortSignal.timeout(5000),
   })
-  if (res.status === 404 || res.status === 400) return !(await res.text()).includes('UNREGISTERED')
+  if (res.status === 404 || res.status === 400) return false // unregistered or not a valid token: forget it
   if (!res.ok) throw new Error(`FCM send ${res.status}`)
   return true
 }

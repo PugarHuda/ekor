@@ -94,7 +94,11 @@ export const q = {
   chat: (id: number) => all<{ player: string; text: string; ts: number }>('SELECT player, text, ts FROM chat WHERE league_id = ? ORDER BY ts DESC LIMIT 50', [id]),
   say: (id: number, player: string, text: string, ts: number) => run('INSERT INTO chat (league_id, player, text, ts) VALUES (?, ?, ?, ?)', [id, player, text, ts]),
   lastSaidAt: async (id: number, player: string) => (await all<{ ts: number | null }>('SELECT MAX(ts) AS ts FROM chat WHERE league_id = ? AND player = ?', [id, player]))[0]?.ts ?? 0,
-  pushToken: (token: string, player: string) => run('INSERT OR REPLACE INTO push_tokens (token, player, at) VALUES (?, ?, ?)', [token, player, Date.now()]),
+  // Newest three devices per wallet: older tokens are dropped, so registrations can't pile up.
+  pushToken: async (token: string, player: string) => {
+    await run('INSERT OR REPLACE INTO push_tokens (token, player, at) VALUES (?, ?, ?)', [token, player, Date.now()])
+    await run('DELETE FROM push_tokens WHERE player = ? AND token NOT IN (SELECT token FROM push_tokens WHERE player = ? ORDER BY at DESC LIMIT 3)', [player, player])
+  },
   dropPushToken: (token: string) => run('DELETE FROM push_tokens WHERE token = ?', [token]),
   pushTokens: () => all<{ token: string; player: string }>('SELECT token, player FROM push_tokens'),
   // Each alert goes out once per player and league; `what` names it (drain:<token>, rank:<n>, settled).

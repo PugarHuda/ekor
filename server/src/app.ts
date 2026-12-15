@@ -363,7 +363,7 @@ app.post('/push/register', async (c) => {
     return c.json({ error: 'bad player' }, 400)
   }
   const token = String(b.token ?? '')
-  if (token.length < 20 || token.length > 4096) return c.json({ error: 'bad token' }, 400)
+  if (!/^[\w:-]{20,4096}$/.test(token)) return c.json({ error: 'bad token' }, 400) // FCM tokens: letters, digits, _ - :
   await q.pushToken(token, player)
   return c.json({ ok: true, push: pushEnabled })
 })
@@ -473,17 +473,19 @@ async function pushAlerts() {
     const st = await status(l)
     if (st === 'open' || Date.now() > l.end_ts + 3 * 86_400_000) continue
     const b = await board(l)
+    // Registration isn't signed, so a private league is never named in a push.
+    const name = l.private ? 'your private league' : l.name
     for (const [i, r] of b.rows.entries()) {
       if (!byPlayer.has(r.player)) continue
       if (st === 'live') {
         for (const t of r.tokens.filter((t: { kept: number }) => t.kept < 50))
           if (await q.pushOnce(r.player, l.id, `drain:${t.token}`))
-            await send(r.player, `${t.symbol} lost ${100 - t.kept}% of its liquidity`, t.kept < 20 ? `It counts as a rug now. ${l.name}` : `Below 20% it counts as a rug and costs 60 points. ${l.name}`, l.id)
+            await send(r.player, `${t.symbol} lost ${100 - t.kept}% of its liquidity`, t.kept < 20 ? `It counts as a rug now. ${name}` : `Below 20% it counts as a rug and costs 60 points. ${name}`, l.id)
         if (await q.pushOnce(r.player, l.id, `rank:${i + 1}`) && i + 1 <= 3)
-          await send(r.player, `You're #${i + 1} in ${l.name}`, `${r.score.toFixed(1)} points${b.index ? `, Ekor Index ${b.index.score.toFixed(1)}` : ''}.`, l.id)
+          await send(r.player, `You're #${i + 1} in ${name}`, `${r.score.toFixed(1)} points${b.index ? `, Ekor Index ${b.index.score.toFixed(1)}` : ''}.`, l.id)
       }
       if (st === 'settled' && (await q.pushOnce(r.player, l.id, 'settled')))
-        await send(r.player, `${l.name} is settled`, `You finished #${i + 1}. Open Ekor to see the results${i < 3 ? ' and claim your prize' : ''}.`, l.id)
+        await send(r.player, `${name} is settled`, `You finished #${i + 1}. Open Ekor to see the results${i < 3 ? ' and claim your prize' : ''}.`, l.id)
     }
   }
 }
