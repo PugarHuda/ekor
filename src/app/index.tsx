@@ -86,7 +86,7 @@ function ProCard({ me }: { me: string }) {
           <Btn label="Get Ekor Pro" kind="ghost" onPress={() => buy.mutate()} busy={buy.isPending} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
             <T style={{ fontSize: 14, color: C.mute }}>Paid in devnet SKR.</T>
-            <Pressable onPress={() => top.mutate()} disabled={top.isPending || top.isSuccess} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={() => top.mutate()} disabled={top.isPending || top.isSuccess} hitSlop={14} accessibilityRole="button">
               <T f="bold" style={{ fontSize: 15, color: C.silk }}>{top.isSuccess ? '100 devnet SKR are in your wallet.' : top.isPending ? 'Waiting for your wallet…' : 'Get 100 SKR'}</T>
             </Pressable>
           </View>
@@ -146,7 +146,7 @@ export default function Home() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <T f="black" style={{ fontSize: 76, lineHeight: 80, letterSpacing: -1 }}>ekor</T>
         {account ? (
-          <Pressable onPress={() => wallet.mutate(disconnect)} hitSlop={10} accessibilityRole="button" accessibilityHint="Disconnects your wallet">
+          <Pressable onPress={() => wallet.mutate(disconnect)} hitSlop={14} accessibilityRole="button" accessibilityHint="Disconnects your wallet">
             <T f="bold" style={{ fontSize: 16, textAlign: 'right' }}>{short(account.address)}</T>
             <T style={{ fontSize: 14, color: C.dim, textAlign: 'right' }}>Disconnect</T>
           </Pressable>
@@ -195,7 +195,7 @@ export default function Home() {
           {record.data?.nfts.length ? (
             <View style={{ marginTop: 8, gap: 4 }}>
               {record.data.nfts.map((n) => (
-                <Pressable key={n.mint} onPress={() => void Linking.openURL(`https://explorer.solana.com/address/${n.mint}?cluster=devnet`)} accessibilityRole="link" hitSlop={6}>
+                <Pressable key={n.mint} onPress={() => void Linking.openURL(`https://explorer.solana.com/address/${n.mint}?cluster=devnet`)} accessibilityRole="link" hitSlop={14}>
                   <T style={{ fontSize: 15, color: C.dim }}>
                     <T f="bold" style={{ fontSize: 15, color: C.silk }}>{n.title}</T> badge, {n.league}: <T style={{ fontSize: 15, textDecorationLine: 'underline', color: C.chalk }}>see it onchain</T>
                   </T>
@@ -219,7 +219,7 @@ export default function Home() {
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20 }}>
         <T f="display" style={{ fontSize: 26 }}>Leagues with friends</T>
-        <Pressable onPress={() => router.push('/create')} hitSlop={10} accessibilityRole="button">
+        <Pressable onPress={() => router.push('/create')} hitSlop={14} accessibilityRole="button">
           <T f="bold" style={{ fontSize: 17, color: C.silk }}>Create one</T>
         </Pressable>
       </View>
@@ -234,13 +234,13 @@ export default function Home() {
         <T f="display" style={{ fontSize: 24 }}>Rug Radar</T>
         <T style={{ fontSize: 15, color: C.dim }}>Which long-tail tokens are losing their liquidity right now</T>
       </Pressable>
-      <Pressable onPress={() => setLang(lang === 'en' ? 'id' : 'en')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
+      <Pressable onPress={() => setLang(lang === 'en' ? 'id' : 'en')} hitSlop={14} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T raw f="bold" style={{ fontSize: 17, color: C.silk }}>{lang === 'en' ? 'Bahasa Indonesia' : 'English'}</T>
       </Pressable>
-      <Pressable onPress={() => router.push('/how')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
+      <Pressable onPress={() => router.push('/how')} hitSlop={14} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>How to play</T>
       </Pressable>
-      <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
+      <Pressable onPress={() => router.push('/scan')} hitSlop={14} accessibilityRole="button" style={{ marginTop: 16, alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 17, color: C.silk }}>Scan an invite or check any token</T>
       </Pressable>
     </ScrollView>

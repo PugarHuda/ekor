@@ -15,7 +15,7 @@ export default function TokenScreen() {
   const card = d?.card
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.turf }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button" style={{ marginBottom: 10 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={14} accessibilityRole="button" style={{ marginBottom: 10 }}>
         <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Back</T>
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>

@@ -21,7 +21,7 @@ export default function RadarScreen() {
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={C.silk} />}
     >
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button" style={{ marginBottom: 6 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={14} accessibilityRole="button" style={{ marginBottom: 6 }}>
         <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Leagues</T>
       </Pressable>
       <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>Rug Radar</T>

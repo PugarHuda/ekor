@@ -97,7 +97,7 @@ function CardRow({ c, picked, benched, onToggle }: { c: Card; picked: boolean; b
           <T style={{ fontSize: 15, color: C.dim }}>Volume {usd(c.vol24)}</T>
         </View>
         {c.form?.length ? <View style={{ marginTop: 6, marginLeft: 54 }}><Form days={c.form} /></View> : null}
-        <Pressable onPress={() => setOpen(!open)} hitSlop={10} style={{ marginTop: 6, marginLeft: 54, alignSelf: 'flex-start' }} accessibilityRole="button">
+        <Pressable onPress={() => setOpen(!open)} hitSlop={14} style={{ marginTop: 6, marginLeft: 54, alignSelf: 'flex-start' }} accessibilityRole="button">
           <T f="bold" style={{ fontSize: 15, color: C.silk }}>{open ? 'Hide details' : 'Check token safety'}</T>
         </Pressable>
         {open ? <View style={{ marginLeft: 54 }}><Detail token={c.token} /></View> : null}

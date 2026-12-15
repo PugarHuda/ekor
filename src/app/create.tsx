@@ -48,7 +48,7 @@ export default function Create() {
   const label = (t: string) => <T f="semi" style={{ fontSize: 16, color: C.dim, marginTop: 22, marginBottom: 8 }}>{t}</T>
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.turf }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button" style={{ marginBottom: 6 }}>
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={14} accessibilityRole="button" style={{ marginBottom: 6 }}>
         <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Leagues</T>
       </Pressable>
       <T f="black" style={{ fontSize: 46, lineHeight: 50 }}>New league</T>

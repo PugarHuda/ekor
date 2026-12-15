@@ -116,7 +116,7 @@ export const Pct = ({ v, size = 15 }: { v: number; size?: number }) => (
 // CoinGecko attribution guide: linked text, next to the data it covers.
 const CG_URL = 'https://www.coingecko.com/en/api/?utm_source=ekor&utm_medium=referral'
 export const Attribution = ({ center }: { center?: boolean }) => (
-  <Pressable onPress={() => void Linking.openURL(CG_URL)} hitSlop={8} accessibilityRole="link" style={{ alignSelf: center ? 'center' : 'flex-start', paddingVertical: 6 }}>
+  <Pressable onPress={() => void Linking.openURL(CG_URL)} hitSlop={14} accessibilityRole="link" style={{ alignSelf: center ? 'center' : 'flex-start', paddingVertical: 6 }}>
     <T style={{ fontSize: 14, color: C.dim }}>
       Powered by <T f="semi" style={{ fontSize: 14, color: C.chalk, textDecorationLine: 'underline' }}>CoinGecko API</T>
     </T>

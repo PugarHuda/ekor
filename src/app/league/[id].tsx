@@ -114,7 +114,7 @@ function EntryFee({ fee }: { fee: string }) {
         <Err e={go.error} />
       </View>
       {go.isSuccess ? null : (
-        <Pressable onPress={() => go.mutate()} disabled={go.isPending} accessibilityRole="button" hitSlop={8}>
+        <Pressable onPress={() => go.mutate()} disabled={go.isPending} accessibilityRole="button" hitSlop={14}>
           <T f="bold" style={{ fontSize: 16, color: C.silk }}>{go.isPending ? 'Sending…' : 'Get 100 SKR'}</T>
         </Pressable>
       )}
@@ -137,7 +137,7 @@ function NfcWrite({ link }: { link: string }) {
     },
   })
   return (
-    <Pressable onPress={() => write.mutate()} disabled={write.isPending} accessibilityRole="button" hitSlop={8} style={{ marginTop: 10 }}>
+    <Pressable onPress={() => write.mutate()} disabled={write.isPending} accessibilityRole="button" hitSlop={14} style={{ marginTop: 10 }}>
       <T f="bold" style={{ fontSize: 15, color: C.deep, textDecorationLine: 'underline' }}>
         {write.isSuccess ? 'Written. Tap a phone on the tag to join.' : write.isPending ? 'Hold an NFC tag to the back of the phone…' : 'Write this invite to an NFC tag'}
       </T>
@@ -199,7 +199,7 @@ function BoardRow({ r, rank, me, prize, owned, vsIndex, drafting, places, league
     <Pressable
       onPress={() => setOpen(!open)}
       accessibilityRole="button"
-      accessibilityLabel={`Rank ${rank}, ${me ? 'you' : short(r.player)}, ${r.score.toFixed(1)} points`}
+      accessibilityLabel={drafting ? `${me ? 'You' : short(r.player)}, team locked in` : `Rank ${rank}, ${me ? 'you' : short(r.player)}, ${r.score.toFixed(1)} points`}
       style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: C.rail, backgroundColor: me ? '#16503C' : 'transparent' }}
     >
       <View style={{ width: 5, backgroundColor: paid ? C.silk : 'transparent' }} />
@@ -264,7 +264,7 @@ function Dispute({ id, k, d, onDone }: { id: number; k?: string; d: NonNullable<
           <Err e={go.error} />
         </>
       ) : (
-        <Pressable onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+        <Pressable onPress={() => setOpen(true)} hitSlop={14} accessibilityRole="button" style={{ marginTop: 6, alignSelf: 'flex-start' }}>
           <T f="bold" style={{ fontSize: 16, color: C.silk }}>Think something's wrong? Challenge the results</T>
         </Pressable>
       )}
@@ -338,7 +338,7 @@ function PushOptIn({ me }: { me: string }) {
     },
   })
   const telegram = (
-    <Pressable onPress={() => tg.mutate()} disabled={tg.isPending} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+    <Pressable onPress={() => tg.mutate()} disabled={tg.isPending} hitSlop={14} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
       <T f="bold" style={{ fontSize: 16, color: C.silk }}>{tg.isPending ? 'Waiting for your wallet…' : 'Get alerts on Telegram'}</T>
       <Err e={tg.error} />
     </Pressable>
@@ -352,7 +352,7 @@ function PushOptIn({ me }: { me: string }) {
     )
   return (
     <View style={{ marginBottom: 14 }}>
-      <Pressable onPress={() => go.mutate()} disabled={go.isPending} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+      <Pressable onPress={() => go.mutate()} disabled={go.isPending} hitSlop={14} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
         <T f="bold" style={{ fontSize: 16, color: C.silk }}>{go.isPending ? 'Waiting for your wallet…' : 'Get rug alerts on this phone'}</T>
       </Pressable>
       <T style={{ fontSize: 13, color: C.mute }}>Your wallet signs once, so only you can turn alerts on for your team.</T>
@@ -478,15 +478,15 @@ export default function LeagueScreen() {
       refreshControl={<RefreshControl refreshing={board.isRefetching} onRefresh={() => void reload()} tintColor={C.silk} />}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button">
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={14} accessibilityRole="button">
           <T f="semi" style={{ fontSize: 17, color: C.dim }}>‹ Leagues</T>
         </Pressable>
         {l ? (
           <View style={{ flexDirection: 'row', gap: 20 }}>
-            <Pressable onPress={() => setShowQr(!showQr)} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={() => setShowQr(!showQr)} hitSlop={14} accessibilityRole="button">
               <T f="bold" style={{ fontSize: 17, color: C.silk }}>{showQr ? 'Hide QR' : 'Invite via QR'}</T>
             </Pressable>
-            <Pressable onPress={() => Share.share({ message: mine >= 0 ? `My five long shots in ${l.name} on Ekor: ${API}/s/${l.id}/${rows[mine].entry}${k ? `?k=${k}` : ''}` : `Join my Ekor league "${l.name}": ${link}` })} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={() => Share.share({ message: mine >= 0 ? `My five long shots in ${l.name} on Ekor: ${API}/s/${l.id}/${rows[mine].entry}${k ? `?k=${k}` : ''}` : `Join my Ekor league "${l.name}": ${link}` })} hitSlop={14} accessibilityRole="button">
               <T f="bold" style={{ fontSize: 17, color: C.silk }}>Share</T>
             </Pressable>
           </View>
