@@ -56,7 +56,8 @@ app.get('/leagues/:id/results', async (c) => {
 // Solana mint (scanned from a QR code) gets the same safety card.
 // Scans of tokens outside the draft pool share the API key with the scoring snapshots, so they get a small
 // global budget per minute and misses are remembered: a flood of scans can't starve snapshot().
-// ponytail: per-instance counters; move to Redis/Upstash if we run many instances.
+// The cap is global on purpose: it protects the snapshot budget, at the cost of one heavy scanner slowing others.
+// ponytail: per-instance counters; per-IP limits and Redis/Upstash if scans ever get busy.
 const SCANS_PER_MIN = 30
 let scanWindow = 0, scans = 0
 const unknown = new Map<string, number>() // mint -> when CoinGecko said it has no such token
@@ -76,6 +77,7 @@ app.get('/token/:addr', async (c) => {
   }
   const info = await tokenCard(t)
   if (!info.symbol && !card) {
+    if (!info.missing) return c.json({ error: 'CoinGecko is busy. Try again in a moment.' }, 503) // don't remember outages
     if (unknown.size > 5000) unknown.clear()
     unknown.set(t, Date.now())
     return c.json({ error: 'CoinGecko has no Solana token at this address' }, 404)
@@ -199,15 +201,21 @@ async function syncEntries(l: LeagueRow) {
     await q.upsertEntry({ league_id: l.id, entry: e.entry, player: e.player, picks: JSON.stringify(e.picks), captain: e.captain })
 }
 
+const SETTLE_GRACE = 6 * 3_600_000
+
 async function settleDue() {
   const now = Date.now()
   for (const l of await q.leagues()) {
     if (now < l.end_ts || (await q.result(l.id)) || !l.address) continue
-    await syncEntries(l)
-    const r = await results(l, await chain.pot(address(l.address)), now)
-    const tx = await chain.settle(address(l.address), r.root, new Uint8Array(r.hash))
-    await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
-    console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
+    try {
+      await syncEntries(l)
+      const r = await results(l, await chain.pot(address(l.address)), now, now < l.end_ts + SETTLE_GRACE)
+      const tx = await chain.settle(address(l.address), r.root, new Uint8Array(r.hash))
+      await q.addResult(l.id, { root: Buffer.from(r.root).toString('hex'), body: r.body, hash: r.hash.toString('hex'), tx })
+      console.log(`settled league ${l.id}: ${r.winners.length} winners, tx ${tx}`)
+    } catch (e: any) {
+      console.error(`league ${l.id} not settled: ${e.message}`) // one league's problem never blocks the others
+    }
   }
 }
 

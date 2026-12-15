@@ -74,16 +74,18 @@ export async function tokensMulti(tokens: string[]) {
 // Card details for the draft screen: security flags and holder concentration.
 export async function tokenCard(token: string) {
   const [info, holders, pools] = await Promise.all([
-    cg<any>(`/onchain/networks/solana/tokens/${token}/info`, 30 * 60_000).catch(() => null),
+    cg<any>(`/onchain/networks/solana/tokens/${token}/info`, 30 * 60_000).catch((e: Error) => (/CoinGecko 404 /.test(e.message) ? 'missing' : null)),
     cg<any>(`/onchain/networks/solana/tokens/${token}/top_holders?holders=10`, 30 * 60_000).catch(() => null),
     cg<any>(`/onchain/networks/solana/tokens/${token}/pools?page=1`, 10 * 60_000).catch(() => null),
   ])
-  const a = info?.data?.attributes ?? {}
+  const missing = info === 'missing' // a confirmed 404, not an outage
+  const a = (info !== 'missing' && info?.data?.attributes) || {}
   const top = holders?.data?.attributes?.holders ?? []
   const p0 = pools?.data?.[0]?.attributes
   const tx = p0?.transactions?.h24
   return {
     token,
+    missing,
     symbol: a.symbol ?? null,
     name: a.name ?? null,
     image: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
