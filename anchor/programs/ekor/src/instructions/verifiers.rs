@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::{
     constants::*,
     error::EkorError,
-    state::{Attestation, League, Verifiers},
+    state::{Attestation, League, PendingVerifiers, Verifiers},
 };
 
 #[derive(Accounts)]
@@ -73,4 +73,53 @@ pub fn attested(league: &Account<League>, verifiers: &Verifiers, remaining: &[Ac
         }
     }
     Ok(seen.len() as u8)
+}
+
+/// Propose a new verifier set. It can only be applied after VERIFIER_TIMELOCK, so a change is public for days first.
+#[derive(Accounts)]
+pub struct ProposeVerifiers<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(seeds = [VERIFIERS_SEED, authority.key().as_ref()], bump = verifiers.bump, has_one = authority)]
+    pub verifiers: Account<'info, Verifiers>,
+    #[account(init, payer = authority, space = 8 + PendingVerifiers::INIT_SPACE, seeds = [PENDING_VERIFIERS_SEED, authority.key().as_ref()], bump)]
+    pub pending: Account<'info, PendingVerifiers>,
+    pub system_program: Program<'info, System>,
+}
+
+pub fn propose(ctx: Context<ProposeVerifiers>, keys: [Pubkey; MAX_VERIFIERS], threshold: u8) -> Result<()> {
+    require!(threshold >= 1 && (threshold as usize) <= MAX_VERIFIERS, EkorError::BadVerifiers);
+    for i in 0..MAX_VERIFIERS {
+        for j in i + 1..MAX_VERIFIERS {
+            require!(keys[i] != keys[j], EkorError::BadVerifiers);
+        }
+    }
+    let p = &mut ctx.accounts.pending;
+    p.authority = ctx.accounts.authority.key();
+    p.keys = keys;
+    p.threshold = threshold;
+    p.ready_at = Clock::get()?.unix_timestamp + VERIFIER_TIMELOCK;
+    p.bump = ctx.bumps.pending;
+    Ok(())
+}
+
+/// Anyone can apply a proposed set once its timelock has passed. `since` keeps its first value, so leagues settled
+/// earlier still need attestations, now from the new set.
+#[derive(Accounts)]
+pub struct ApplyVerifiers<'info> {
+    #[account(mut, seeds = [VERIFIERS_SEED, verifiers.authority.as_ref()], bump = verifiers.bump)]
+    pub verifiers: Account<'info, Verifiers>,
+    #[account(mut, close = rent_to, seeds = [PENDING_VERIFIERS_SEED, verifiers.authority.as_ref()], bump = pending.bump)]
+    pub pending: Account<'info, PendingVerifiers>,
+    /// CHECK: rent goes back to the oracle that paid it.
+    #[account(mut, address = verifiers.authority)]
+    pub rent_to: UncheckedAccount<'info>,
+}
+
+pub fn apply(ctx: Context<ApplyVerifiers>) -> Result<()> {
+    require!(Clock::get()?.unix_timestamp >= ctx.accounts.pending.ready_at, EkorError::TimelockActive);
+    let v = &mut ctx.accounts.verifiers;
+    v.keys = ctx.accounts.pending.keys;
+    v.threshold = ctx.accounts.pending.threshold;
+    Ok(())
 }

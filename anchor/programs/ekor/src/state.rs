@@ -56,6 +56,17 @@ pub struct Verifiers {
     pub bump: u8,
 }
 
+/// A proposed replacement for an oracle's verifier set, applicable by anyone once `ready_at` has passed.
+#[account]
+#[derive(InitSpace)]
+pub struct PendingVerifiers {
+    pub authority: Pubkey,
+    pub keys: [Pubkey; 3],
+    pub threshold: u8,
+    pub ready_at: i64,
+    pub bump: u8,
+}
+
 /// One verifier's attestation that a league's posted root matches the published data.
 #[account]
 #[derive(InitSpace)]

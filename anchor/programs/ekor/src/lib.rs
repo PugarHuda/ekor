@@ -63,6 +63,16 @@ pub mod ekor {
         instructions::verifiers::set(ctx, keys, threshold)
     }
 
+    /// Propose a new verifier set; it applies only after a 3-day public timelock.
+    pub fn propose_verifiers(ctx: Context<ProposeVerifiers>, keys: [Pubkey; MAX_VERIFIERS], threshold: u8) -> Result<()> {
+        instructions::verifiers::propose(ctx, keys, threshold)
+    }
+
+    /// Apply a proposed verifier set once its timelock has passed (anyone can call it).
+    pub fn apply_verifiers(ctx: Context<ApplyVerifiers>) -> Result<()> {
+        instructions::verifiers::apply(ctx)
+    }
+
     /// A verifier confirms that the posted root matches the published snapshots and entries.
     pub fn attest(ctx: Context<Attest>, root: [u8; 32]) -> Result<()> {
         instructions::verifiers::attest(ctx, root)

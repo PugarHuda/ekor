@@ -62,4 +62,6 @@ pub enum EkorError {
     SwapDuplicate,
     #[msg("Pick index out of range")]
     BadIndex,
+    #[msg("The new verifier set is still in its timelock")]
+    TimelockActive,
 }

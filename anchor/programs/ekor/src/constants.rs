@@ -14,6 +14,10 @@ pub const VERIFIERS_SEED: &[u8] = b"verifiers";
 #[constant]
 pub const ATTEST_SEED: &[u8] = b"attest";
 pub const MAX_VERIFIERS: usize = 3;
+#[constant]
+pub const PENDING_VERIFIERS_SEED: &[u8] = b"pending-verifiers";
+/// A new verifier set takes effect only this long after it is proposed, in public, onchain.
+pub const VERIFIER_TIMELOCK: i64 = 3 * 24 * 3600;
 
 pub const PICKS: usize = 5;
 /// Bond to challenge a settlement, in whole tokens of the league mint. Refunded if the challenge is upheld.
