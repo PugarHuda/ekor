@@ -15,6 +15,10 @@ pub const VERIFIERS_SEED: &[u8] = b"verifiers";
 pub const ATTEST_SEED: &[u8] = b"attest";
 pub const MAX_VERIFIERS: usize = 3;
 #[constant]
+pub const RAKE_SEED: &[u8] = b"rake";
+/// Ekor's cut of a paid league's entry fees, in basis points (5%).
+pub const RAKE_BPS: u64 = 500;
+#[constant]
 pub const PENDING_VERIFIERS_SEED: &[u8] = b"pending-verifiers";
 /// A new verifier set takes effect only this long after it is proposed, in public, onchain.
 pub const VERIFIER_TIMELOCK: i64 = 3 * 24 * 3600;

@@ -38,6 +38,11 @@ pub mod ekor {
         instructions::settle::handle(ctx, root, results_hash)
     }
 
+    /// Take Ekor's 5% of a paid league's entry fees, once, after settling and before claims open.
+    pub fn take_rake(ctx: Context<TakeRake>) -> Result<()> {
+        instructions::rake::handle(ctx)
+    }
+
     pub fn claim(ctx: Context<Claim>, amount: u64, proof: Vec<[u8; 32]>) -> Result<()> {
         instructions::claim::handle(ctx, amount, proof)
     }

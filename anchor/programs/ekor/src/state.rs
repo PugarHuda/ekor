@@ -67,6 +67,15 @@ pub struct PendingVerifiers {
     pub bump: u8,
 }
 
+/// Marks that a league's rake was taken, and how much.
+#[account]
+#[derive(InitSpace)]
+pub struct Rake {
+    pub league: Pubkey,
+    pub amount: u64,
+    pub bump: u8,
+}
+
 /// One verifier's attestation that a league's posted root matches the published data.
 #[account]
 #[derive(InitSpace)]

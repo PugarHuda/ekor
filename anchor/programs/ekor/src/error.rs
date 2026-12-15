@@ -64,4 +64,6 @@ pub enum EkorError {
     BadIndex,
     #[msg("The new verifier set is still in its timelock")]
     TimelockActive,
+    #[msg("Amount overflow")]
+    Overflow,
 }
