@@ -76,3 +76,33 @@ export async function results(l: LeagueRow, pot: bigint, now = Date.now(), allow
   const hash = createHash('sha256').update(body).digest()
   return { body, hash, root: tree.root, winners, proof: (entry: string) => tree.proof(winners.findIndex((w) => w.entry === entry)) }
 }
+
+// Rug Radar: every draft-pool token, ranked by how much of its liquidity has left since the draft closed
+// (or since the league opened, while the draft is still on). Useful whether or not you play.
+export async function radar(l: LeagueRow, now = Date.now()) {
+  const universe: Card[] = JSON.parse(l.universe)
+  const from = now >= l.lock_ts ? l.lock_ts : l.created_at
+  const tokens = universe.map((c) => c.token)
+  const [first, last] = await Promise.all([q.snapsOf(tokens, from, from + START_WINDOW), q.snapsOf(tokens, now - 2 * H, now)])
+  const of = (rows: typeof first, t: string) => rows.filter((s) => s.token === t)
+  const rows = universe
+    .map((c) => {
+      const a = of(first, c.token), b = of(last, c.token)
+      if (!a.length || !b.length) return null
+      const start = median(a), end = median(b)
+      return {
+        token: c.token, symbol: c.symbol, image: c.image, tier: c.tier, cost: c.cost,
+        kept: start.liq > 0 ? Math.round((end.liq / start.liq) * 100) : 0,
+        change: start.price > 0 ? Math.round((end.price / start.price - 1) * 1000) / 10 : 0,
+        liq: Math.round(end.liq),
+      }
+    })
+    .filter((r) => r !== null)
+    .sort((x, y) => x.kept - y.kept)
+  // What the week has taught so far: how often each tier drained, so players learn what a rug looks like.
+  const tiers = (['fresh', 'menengah', 'mapan'] as const).map((tier) => {
+    const t = rows.filter((r) => r.tier === tier)
+    return { tier, tokens: t.length, drained: t.filter((r) => r.kept < 50).length, rugged: t.filter((r) => r.kept < 20).length }
+  })
+  return { league: l.id, name: l.name, since: from, phase: now >= l.lock_ts ? 'since the draft closed' : 'since the league opened', tokens: rows, tiers }
+}

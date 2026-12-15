@@ -15,6 +15,8 @@ test('tiers and costs', () => {
   assert.equal(costOf(30_000), 10)
   assert.equal(costOf(3_000_000), 20)
   assert.equal(costOf(1), 8)
+  assert.equal(costOf(3_000_000, 24_000_000), 23) // hot: turns over 8x its depth
+  assert.equal(costOf(3_000_000, 300_000), 18) // sleepy
 })
 
 test('universe drops majors, thin pools and keeps the deepest pool per token', () => {

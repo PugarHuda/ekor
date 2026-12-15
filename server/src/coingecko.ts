@@ -104,6 +104,13 @@ export async function tokenCard(token: string) {
   }
 }
 
+// Daily closes of a pool, turned into daily % changes, oldest first.
+export async function poolForm(pool: string, days = 7): Promise<number[]> {
+  const res = await cg<any>(`/onchain/networks/solana/pools/${pool}/ohlcv/day?limit=${days + 1}`, 6 * 3_600_000).catch(() => null)
+  const closes = ((res?.data?.attributes?.ohlcv_list ?? []) as number[][]).map((r) => r[4]).reverse()
+  return closes.slice(1).map((c, i) => Math.round((c / closes[i] - 1) * 1000) / 10)
+}
+
 export async function poolOhlcv(pool: string, days = 7) {
   const res = await cg<any>(`/onchain/networks/solana/pools/${pool}/ohlcv/hour?aggregate=4&limit=${days * 6}`, 30 * 60_000).catch(() => null)
   return (res?.data?.attributes?.ohlcv_list ?? []).map((r: number[]) => r[4]).reverse() as number[]

@@ -3,10 +3,11 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { address, type Address } from '@solana/kit'
 import { q, type LeagueRow } from './db.ts'
-import { plan, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
+import { plan, poolForm, poolOhlcv, solanaPools, tokenCard, tokensMulti } from './coingecko.ts'
 import { buildUniverse, checkLineup, RULES, type Card } from './universe.ts'
-import { board, END_WINDOW, results, START_WINDOW } from './league.ts'
+import { board, END_WINDOW, radar, results, START_WINDOW } from './league.ts'
 import * as chain from './chain.ts'
+import { cardPng, type CardData } from './card.ts'
 
 export const app = new Hono()
 app.use('*', cors())
@@ -46,6 +47,52 @@ app.get('/leagues/:id/snapshots', async (c) => {
   const to = Math.min(Date.now(), l.end_ts)
   const snapshots = Date.now() < l.lock_ts ? [] : await q.snapsOf(universe.map((u) => u.token), l.lock_ts, to)
   return c.json({ league: l.id, lock_ts: l.lock_ts, end_ts: l.end_ts, start_window: START_WINDOW, end_window: END_WINDOW, snapshots })
+})
+// Share card for one entry: /card/<league>/<entry>.png is the picture, /s/<league>/<entry> the page that unfurls on X.
+async function cardData(id: string, entry: string): Promise<CardData | null> {
+  const l = await mustLeague(id)
+  const b = await board(l)
+  const i = b.rows.findIndex((r) => r.entry === entry)
+  if (i < 0) return null
+  const r = b.rows[i]
+  const tiers = new Map((JSON.parse(l.universe) as Card[]).map((c) => [c.token, c]))
+  const open = Date.now() < l.lock_ts
+  const vs = !open && b.index ? r.score - b.index.score : null
+  return {
+    league: l.name,
+    headline: open ? 'Locked in' : `#${i + 1} of ${b.rows.length}`,
+    sub: open ? 'Five long shots, picked before the draft closed' : vs == null ? `${r.score.toFixed(1)} points` : vs >= 0 ? `${r.score.toFixed(1)} pts, beating the Ekor Index by ${vs.toFixed(1)}` : `${r.score.toFixed(1)} pts, ${Math.abs(vs).toFixed(1)} behind the Ekor Index`,
+    picks: r.picks.map((p, k) => ({ symbol: tiers.get(p)?.symbol ?? '?', tier: tiers.get(p)?.tier ?? 'menengah', points: open ? null : r.tokens[k]?.total ?? null, captain: k === r.captain })),
+  }
+}
+app.get('/card/:id/:file', async (c) => {
+  const d = await cardData(c.req.param('id'), c.req.param('file').replace(/\.png$/, ''))
+  if (!d) return c.json({ error: 'entry not found' }, 404)
+  return c.body(new Uint8Array(cardPng(d)), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=600' })
+})
+app.get('/s/:id/:entry', async (c) => {
+  const { id, entry } = c.req.param()
+  const d = await cardData(id, entry)
+  if (!d) return c.text('Entry not found', 404)
+  const base = new URL(c.req.url).origin
+  const img = `${base}/card/${id}/${entry}.png`
+  const title = d.headline === 'Locked in' ? `My five long shots for ${d.league} on Ekor` : `${d.headline} in ${d.league} on Ekor`
+  const esc = (s: string) => s.replace(/[<>&"]/g, (ch) => `&#${ch.charCodeAt(0)};`)
+  return c.html(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(d.sub)}"><meta property="og:image" content="${img}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
+<style>body{margin:0;background:#0F3D2E;color:#F1EEDF;font:18px system-ui;display:grid;place-items:center;min-height:100vh}main{max-width:640px;padding:24px}img{width:100%;border-radius:8px}a{color:#FFCC33;font-weight:700}</style></head>
+<body><main><img src="${img}" alt="${esc(title)}"><p>${esc(d.sub)}</p>
+<p><a href="ekor://league/${id}">Open this league in Ekor</a> · <a href="https://github.com/PugarHuda/ekor/releases/latest">Get the Android app</a></p></main></body></html>`)
+})
+
+// Rug Radar for one league, or for the newest league when id is "latest".
+app.get('/radar/:id', async (c) => {
+  const id = c.req.param('id')
+  const l = id === 'latest' ? (await q.leagues()).find((x) => x.lock_ts <= Date.now()) ?? (await q.leagues())[0] : await mustLeague(id)
+  if (!l) return c.json({ error: 'no league yet' }, 404)
+  return c.json(await radar(l))
 })
 app.get('/leagues/:id/results', async (c) => {
   const r = await q.result((await mustLeague(c.req.param('id'))).id)
@@ -148,6 +195,8 @@ type NewLeague = { name: string; lockInMin: number; durationMin: number; entryFe
 export async function openLeague(b: NewLeague) {
   const universe = buildUniverse(await solanaPools())
   if (universe.length < 15) throw new Error(`draft pool too small (${universe.length})`)
+  for (let i = 0; i < universe.length; i += 8) // form figures, 8 pools at a time
+    await Promise.all(universe.slice(i, i + 8).map(async (c) => (c.form = await poolForm(c.pool).catch(() => []))))
   const mint = process.env.MINT ? address(process.env.MINT) : null
   if (!mint) throw new Error('MINT not set')
   const now = Date.now()

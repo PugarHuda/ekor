@@ -13,7 +13,8 @@ const DAY = 86_400_000
 
 export const RULES = { picks: 5, cap: 90, minFresh: 1, maxMapan: 2 }
 
-export type Card = { token: string; symbol: string; name: string; image: string | null; tier: Tier; cost: number; price: number; liq: number; vol24: number; fdv: number; ageDays: number; pool: string; change24: number }
+// form: daily price change in % for the last days before the league opened, oldest first (racecard form figures).
+export type Card = { token: string; symbol: string; name: string; image: string | null; tier: Tier; cost: number; price: number; liq: number; vol24: number; fdv: number; ageDays: number; pool: string; change24: number; form?: number[] }
 
 export function tierOf(r: { fdv: number; mcap: number; poolCreated: number }, now = Date.now()): Tier {
   if (now - r.poolCreated < 7 * DAY) return 'fresh'
@@ -21,7 +22,12 @@ export function tierOf(r: { fdv: number; mcap: number; poolCreated: number }, no
 }
 
 // Deeper liquidity costs more salary, so a cheap fresh token is the risky bargain.
-export const costOf = (liq: number) => Math.min(30, Math.max(8, Math.round(10 + 5 * Math.log10(Math.max(liq, 1) / 30_000))))
+// Salary: deeper liquidity costs more, and so does trading heat (24h volume against liquidity),
+// from -2 for a sleepy pool to +3 for one turning over 8x its depth in a day.
+export const costOf = (liq: number, vol24 = liq) => {
+  const heat = vol24 > 0 && liq > 0 ? Math.min(3, Math.max(-2, Math.round(Math.log2(vol24 / liq)))) : 0
+  return Math.min(30, Math.max(8, Math.round(10 + 5 * Math.log10(Math.max(liq, 1) / 30_000)) + heat))
+}
 
 export function buildUniverse(rows: PoolRow[], now = Date.now(), size = 60): Card[] {
   const best = new Map<string, PoolRow>()
@@ -41,7 +47,7 @@ export function buildUniverse(rows: PoolRow[], now = Date.now(), size = 60): Car
     .sort((a, b) => b.vol24 - a.vol24)
     .slice(0, size)
     .map((r) => ({
-      token: r.token, symbol: r.symbol, name: r.name, image: r.image, tier: tierOf(r, now), cost: costOf(r.liq),
+      token: r.token, symbol: r.symbol, name: r.name, image: r.image, tier: tierOf(r, now), cost: costOf(r.liq, r.vol24),
       price: r.price, liq: Math.round(r.liq), vol24: Math.round(r.vol24), fdv: Math.round(r.fdv), ageDays: Math.floor((now - r.poolCreated) / DAY), pool: r.pool, change24: r.change24,
     }))
 }
