@@ -57,7 +57,8 @@ Responses are cached in memory with a per-endpoint TTL, and 429s back off, so a 
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect, and sign the `enter` and `claim` transactions. The server partly signs as fee payer, and the wallet adds the player's signature (`src/lib/use-sponsored-tx.ts`).
 - **Seeker Genesis Token**: the program parses the Token-2022 `TokenGroupMember` extension of the SGT mint and checks that its group is the SGT group, and that the player holds it (`anchor/programs/ekor/src/sgt.rs`). The entry PDA is keyed by the SGT mint, so one Seeker gets one entry per league. Devnet has no SGT, so devnet leagues run with `require_sgt = false`, and the app checks the SGT on mainnet to show the badge.
 - **SKR**: league pots and entry fees are SPL tokens. On mainnet the mint is SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`). On devnet a 6-decimal stand-in mint plays its part.
-- **Home-screen widget and notifications**: an Android widget shows your rank and score. A background task (about every 15 min, no push server) refreshes it and posts a local notification when your rank changes, when one of your picks loses half its liquidity (a rug warning), or when the league settles.
+- **Push notifications (FCM)**: the app registers its device token; every 15 minutes the server pushes, once each, a rug warning when one of your picks loses half its liquidity, your new rank when you reach the top three, and a settled-league alert (`server/src/push.ts`, Firebase Cloud Messaging HTTP v1). The service account stays on the server; `google-services.json` is written in CI from a secret.
+- **Home-screen widget**: an Android widget shows your rank, your score against the Ekor Index and how many of your picks are draining. A background task refreshes it, and falls back to local notifications if push is unavailable.
 - **Rug Radar**: every token in the current draft pool, ranked by how much liquidity has left since the draft closed, with how many of each tier drained. Useful whether or not you play.
 - **Share cards and Blinks**: sharing your team posts a link that unfurls on X as a picture of your five (`/s/<league>/<entry>`, drawn server-side). Public leagues are also a Solana Action: `https://dial.to/?action=solana-action:https://ekor-api.vercel.app/actions/league/<id>&cluster=devnet` lets anyone enter from X with a quick pick or five tickers.
 - **NFC**: an NFC tag holding `ekor://league/<id>` opens the league when a phone taps it (any NFC writer app can write one).
@@ -122,7 +123,6 @@ The APK is built by `.github/workflows/apk.yml` and attached to each GitHub rele
 
 ## Not built yet
 
-- **Push through FCM.** Rug and rank alerts come from a background task, so Android can delay them. Real push needs a Firebase project; the Google account used for this build is at its project limit.
 - **Mainnet.** Everything runs on devnet with a stand-in SKR mint. Mainnet needs a funded deploy and real SKR pots.
 - **Onchain badges and collectible scout cards.** Badges are computed from your record today, not minted.
 - **Writing NFC tags from the app.** Reading works through Android's tag dispatch.
